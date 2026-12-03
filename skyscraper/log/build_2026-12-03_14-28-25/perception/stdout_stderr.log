@@ -1,0 +1,28 @@
+running egg_info
+writing ../../build/perception/perception.egg-info/PKG-INFO
+writing dependency_links to ../../build/perception/perception.egg-info/dependency_links.txt
+writing entry points to ../../build/perception/perception.egg-info/entry_points.txt
+writing requirements to ../../build/perception/perception.egg-info/requires.txt
+writing top-level names to ../../build/perception/perception.egg-info/top_level.txt
+reading manifest file '../../build/perception/perception.egg-info/SOURCES.txt'
+writing manifest file '../../build/perception/perception.egg-info/SOURCES.txt'
+running build
+running build_py
+copying perception/tower_state.py -> /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/perception/build/lib/perception
+copying perception/tape_detector.py -> /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/perception/build/lib/perception
+running install
+running install_lib
+copying /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/perception/build/lib/perception/tower_state.py -> /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/python3.10/site-packages/perception
+copying /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/perception/build/lib/perception/tape_detector.py -> /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/python3.10/site-packages/perception
+byte-compiling /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/python3.10/site-packages/perception/tower_state.py to tower_state.cpython-310.pyc
+byte-compiling /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/python3.10/site-packages/perception/tape_detector.py to tape_detector.cpython-310.pyc
+running install_data
+running install_egg_info
+removing '/home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/python3.10/site-packages/perception-0.1.0-py3.10.egg-info' (and everything under it)
+Copying ../../build/perception/perception.egg-info to /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/python3.10/site-packages/perception-0.1.0-py3.10.egg-info
+running install_scripts
+Installing block_detector script to /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/perception
+Installing hsv_tuner script to /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/perception
+Installing tape_detector script to /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/perception
+Installing tower_state script to /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/perception/lib/perception
+writing list of installed files to '/home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/perception/install.log'

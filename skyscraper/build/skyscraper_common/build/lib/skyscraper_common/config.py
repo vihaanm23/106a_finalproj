@@ -20,9 +20,9 @@ Tower frame convention:
 import math
 
 # ---- Blocks [m]: red, green and blue blocks lying flat (0.15 x 0.05 face up)
-BLOCK_LENGTH = 0.15
-BLOCK_WIDTH = 0.05
-BLOCK_HEIGHT = 0.03
+BLOCK_LENGTH = 0.075
+BLOCK_WIDTH = 0.025
+BLOCK_HEIGHT = 0.014
 # Clearance between side-by-side blocks in a layer. The gripper fingers have to fit
 # (and open) in this gap when placing side blocks; the orchestrator prints the
 # finger-clearance numbers (GRIPPER_OPEN_WIDTH, FINGER_THICKNESS) at startup.
@@ -64,7 +64,7 @@ WORKSPACE_Y = (0.2, 0.8)      # lab5 used max_y = 0.79
 BLOCK_Z_MIN_ABOVE_TABLE = 0.006  # tower_state: points this far above the table are tower
 TOWER_EXCLUSION_RADIUS = 0.18  # loose blocks closer than this to the tower are ignored
 BLOCK_AREA_TOL = 0.4          # accept +-40% of expected footprint area / side length
-MIN_BLOB_AREA = 0.002         # [m^2] color blobs smaller than this are ignored silently
+MIN_BLOB_AREA = 0.0002         # [m^2] color blobs smaller than this are ignored silently
 MAX_BLOBS_PER_COLOR = 10      # keep at most this many (largest) valid blobs per color
 TOPDOWN_PX_PER_M = 1000       # 1 px = 1 mm in the top-down image
 MORPH_KERNEL_PX = 7           # closing kernel that fills holes between cloud points
@@ -150,6 +150,12 @@ PUSH_SPEED_SCALE = 0.1
 DEMOLITION_RADIUS = 0.30
 
 # ---- Orchestrator
+# Pick retries: each retry goes back to observe, re-detects and re-plans from scratch.
+GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
+GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
+SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
+SEARCH_MAX_RAISE = 0.15       # ... up to this far above the observe pose (0 = never raise)
+PLAN_ATTEMPTS = 3             # retry a failed RRT plan this many times before giving up
 MAX_PICK_RETRIES = 2
 MAX_DETECT_RETRIES = 5
 ON_FAIL = 'continue'          # 'continue' or 'stop' after a failed verification
