@@ -117,7 +117,8 @@ class TowerState(Node):
         xyz, _ = cu.read_cloud(msg)
         state, img = measure_tower(cu.transform(xyz, T), self.center, c)
         if state is None:
-            self.get_logger().warn('Tower region not visible', throttle_duration_sec=2.0)
+            self.get_logger().info('Tower spot not in camera view. Normal while the arm is '
+                                   'away from the observe pose', throttle_duration_sec=5.0)
             return
         out = Float32MultiArray()
         out.data = [float(v) for v in state]

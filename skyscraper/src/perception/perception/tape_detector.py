@@ -73,7 +73,8 @@ class TapeDetector(Node):
         mask &= p[:, 2] <= table_z + c.TAPE_MAX_Z_ABOVE_TABLE
         tape = p[mask]
         if len(tape) < c.TAPE_MIN_POINTS:
-            self.get_logger().info(f'Tape not found ({len(tape)} pts)', throttle_duration_sec=2.0)
+            self.get_logger().info(f'Tape not in view ({len(tape)} pts). Normal while the arm is '
+                                   'away from the observe pose', throttle_duration_sec=5.0)
             return
         out = PointStamped()
         out.header.stamp = msg.header.stamp

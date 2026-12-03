@@ -339,7 +339,9 @@ class Orchestrator(Node):
         m = self.measure_tower(since)
         self.save_image('tower', f'{tag}.png')
         if m is None:
-            self.get_logger().warn('No /tower_state data')
+            self.get_logger().warn(
+                'NOT VERIFIED: no /tower_state from the observe pose (tower spot not in camera '
+                'view?). A block that never reached the tower will not be retried.')
             return {'status': 'no_data'}
         h, mx, my, myaw, _nl, area = m
         top_layer = max(s.layer for s in placed)
@@ -400,6 +402,11 @@ class Orchestrator(Node):
         save_last_tower(c.RUNS_DIR, center, table_z, c.TOWER_YAW_RAD)
         self.get_logger().info(f'Tower center ({center[0]:.3f},{center[1]:.3f}), '
                                f'table z {table_z:.3f}')
+        if not self.dry_run and self.measure_tower(self.now()) is None:
+            self.get_logger().warn(
+                'tower_state cannot see the tower spot from the observe pose: placements will '
+                'not be verified. Free-drive to an observe pose that sees the tape and ~30 cm '
+                'around it.')
         slots = tp.build_sequence(center, c.TOWER_YAW_RAD, table_z, c.NUM_LAYERS,
                                   c.BLOCKS_PER_LAYER, c.PLACE_ORDER, c.BLOCK_WIDTH,
                                   c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN)
@@ -483,7 +490,12 @@ class Orchestrator(Node):
                 self.motion.place(blk[0], blk[1], surface, blk[3], table_z, use_offset=False)
             except MotionError as e:
                 self.get_logger().error(f'Could not put the block back: {e}')
-        self.motion.recover(table_z)
+        try:
+            self.motion.recover(table_z)
+        except MotionError as e:
+            raise Failed(f'Could not move back to observe after the failure ({e}). If the '
+                         'pendant shows a PROTECTIVE STOP, clear it, open the gripper '
+                         '(/toggle_gripper) if needed, then call /skyscraper/start again.')
         if self.motion.gripper_closed:
             raise Failed('Gripper still holding a block after recovery: operator needed')
 
