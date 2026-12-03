@@ -246,6 +246,8 @@ class MotionExecutor:
         c = self.cfg
         self.table_z = table_z
         L = c.GRIPPER_LENGTH
+        x += c.PICK_XY_OFFSET[0]
+        y += c.PICK_XY_OFFSET[1]
         f_grasp = tp.grasp_fingertip_z(bottom_z, table_z, c.BLOCK_HEIGHT,
                                        c.GRASP_HEIGHT_FRACTION, c.TABLE_CLEARANCE)
         z_above = max(bottom_z + c.BLOCK_HEIGHT + c.PRE_GRASP_CLEARANCE + L,

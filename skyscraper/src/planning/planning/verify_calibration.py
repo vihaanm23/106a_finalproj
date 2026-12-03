@@ -77,6 +77,8 @@ class VerifyCalibration(Node):
                     raise MotionError('no /tape_pose (is tape_detector running?)')
                 x = float(np.median([m.point.x for m in msgs]))
                 y = float(np.median([m.point.y for m in msgs]))
+            x += c.PICK_XY_OFFSET[0]   # same correction a real pick uses
+            y += c.PICK_XY_OFFSET[1]
             yaw = math.radians(float(p('yaw_deg')))
             zw_touch = table_z + float(p('height_above_table')) + c.GRIPPER_LENGTH
             zw_above = self.motion.travel_wrist_z(table_z)

@@ -99,7 +99,11 @@ JOINT_NAMES = ['shoulder_pan_joint', 'shoulder_lift_joint', 'elbow_joint',
 # None = use the joint state at orchestrator startup (free-drive there first, as in lab5).
 # TODO(team): free-drive, run `ros2 topic echo /joint_states --once`, paste here.
 OBSERVE_JOINTS = None
-GRIPPER_LENGTH = 0.14         # wrist_3_link to fingertips, TODO(team) measure
+# wrist_3_link to fingertips. Too SMALL = fingers go too low (hit the table). Measure it:
+# free-drive until the fingertips just touch the table, then
+#   GRIPPER_LENGTH = (z of `ros2 run tf2_ros tf2_echo base_link wrist_3_link`)
+#                    - (z of `ros2 topic echo --once /table_z`)
+GRIPPER_LENGTH = 0.14
 GRIPPER_OPEN_WIDTH = 0.07     # finger gap when open; must exceed BLOCK_WIDTH, TODO(team) measure
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
@@ -123,7 +127,8 @@ PRE_PLACE_CLEARANCE = 0.05    # fingertips above final place height before slow 
 TRAVEL_CLEARANCE = 0.05       # fingertips above (full tower + one block) for lateral moves
 TABLE_CLEARANCE = 0.003       # fingertips never go lower than table + this
 PLACE_RELEASE_HEIGHT = 0.004  # block bottom this far above the surface at release
-GRASP_HEIGHT_FRACTION = 0.7   # fingertip height as fraction of block height
+GRASP_HEIGHT_FRACTION = 0.5   # fingertip height as fraction of block height (0.5 = halfway down)
+PICK_XY_OFFSET = (0.0, 0.0)   # base_link x, y added to every pick: fixes a constant off-center grasp
 PLACE_XY_OFFSET = (0.0, 0.0)  # systematic placement correction, from testing
 SETTLE_SEC = 1.0              # wait after reaching observe before trusting perception
 PLANNING_TIME = 5.0
