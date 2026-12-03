@@ -1,0 +1,3 @@
+# generated from colcon_core/shell/template/hook_prepend_value.sh.em
+
+_colcon_prepend_unique_value PYTHONPATH "/home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/skyscraper_common"

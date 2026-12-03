@@ -1,0 +1,6 @@
+[console_scripts]
+block_detector = perception.block_detector:main
+hsv_tuner = perception.hsv_tuner:main
+tape_detector = perception.tape_detector:main
+tower_state = perception.tower_state:main
+

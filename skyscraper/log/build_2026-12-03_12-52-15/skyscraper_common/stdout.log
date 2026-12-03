@@ -1,0 +1,21 @@
+running develop
+running egg_info
+creating skyscraper_common.egg-info
+writing skyscraper_common.egg-info/PKG-INFO
+writing dependency_links to skyscraper_common.egg-info/dependency_links.txt
+writing entry points to skyscraper_common.egg-info/entry_points.txt
+writing requirements to skyscraper_common.egg-info/requires.txt
+writing top-level names to skyscraper_common.egg-info/top_level.txt
+writing manifest file 'skyscraper_common.egg-info/SOURCES.txt'
+reading manifest file 'skyscraper_common.egg-info/SOURCES.txt'
+writing manifest file 'skyscraper_common.egg-info/SOURCES.txt'
+running build_ext
+Creating /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/lib/python3.10/site-packages/skyscraper-common.egg-link (link to .)
+
+Installed /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/skyscraper_common
+running symlink_data
+creating /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/share/ament_index
+creating /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/share/ament_index/resource_index
+creating /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/share/ament_index/resource_index/packages
+symbolically linking /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/skyscraper_common/resource/skyscraper_common -> /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/share/ament_index/resource_index/packages
+symbolically linking /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/skyscraper_common/package.xml -> /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/share/skyscraper_common

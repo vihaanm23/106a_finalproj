@@ -1,0 +1,6 @@
+[console_scripts]
+orchestrator = planning.orchestrator:main
+planning_scene_obstacles = planning.planning_scene_obstacles:main
+tf = planning.static_tf_transform:main
+verify_calibration = planning.verify_calibration:main
+

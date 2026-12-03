@@ -43,11 +43,11 @@ BLOCK_PLAN = ['red', 'green', 'blue']
 #   [h_min, h_max, s_min, v_min,  h_min2, h_max2, s_min2, v_min2, ...]
 # Red wraps around hue 0, so it has two ranges.   TODO(team): run hsv_tuner
 BLOCK_COLORS = ['red', 'green', 'blue']
-RED_HSV = [0, 10, 100, 60, 170, 179, 100, 60]
+RED_HSV = [170, 179, 100, 60]
 GREEN_HSV = [40, 85, 80, 50]
 BLUE_HSV = [100, 130, 120, 50]
 # Purple sits between blue (H <= 130) and red's upper range (H >= 170): keep the gaps.
-PURPLE_HSV = [135, 165, 60, 40]
+PURPLE_HSV = [109, 152, 23, 62]
 
 # ---- Colored tape (tower base marker)
 # The tape uses <TAPE_COLOR>_HSV above; it must not be one of the block colors.
@@ -112,9 +112,9 @@ GRIPPER_SETTLE_SEC = 1.0
 ASSUME_GRIPPER_OPEN_AT_START = True
 
 # ---- Speeds / clearances
-MOVE_SPEED_SCALE = 0.3        # MoveIt velocity/accel scaling for big moves
-APPROACH_SPEED_SCALE = 0.15   # vertical approach / retreat
-PLACE_SPEED_SCALE = 0.08      # final few cm of a placement
+MOVE_SPEED_SCALE = 0.4       # MoveIt velocity/accel scaling for big moves
+APPROACH_SPEED_SCALE = 0.25   # vertical approach / retreat
+PLACE_SPEED_SCALE = 0.12      # final few cm of a placement
 MAX_CART_SPEED = 0.25         # m/s at speed scale 1.0 for the straight-line moves
 CART_STEP = 0.01              # IK waypoint spacing for straight-line moves
 MAX_JOINT_STEP = 0.35         # max joint change between two straight-line waypoints [rad]
@@ -123,11 +123,11 @@ PRE_PLACE_CLEARANCE = 0.05    # fingertips above final place height before slow 
 TRAVEL_CLEARANCE = 0.05       # fingertips above (full tower + one block) for lateral moves
 TABLE_CLEARANCE = 0.003       # fingertips never go lower than table + this
 PLACE_RELEASE_HEIGHT = 0.004  # block bottom this far above the surface at release
-GRASP_HEIGHT_FRACTION = 0.5   # fingertip height as fraction of block height
+GRASP_HEIGHT_FRACTION = 0.7   # fingertip height as fraction of block height
 PLACE_XY_OFFSET = (0.0, 0.0)  # systematic placement correction, from testing
 SETTLE_SEC = 1.0              # wait after reaching observe before trusting perception
 PLANNING_TIME = 5.0
-EXEC_TIMEOUT_MARGIN = 10.0    # extra seconds over trajectory duration before giving up
+EXEC_TIMEOUT_MARGIN = 60.0    # extra seconds over trajectory duration before giving up
 
 # ---- Verification tolerances
 HEIGHT_TOL = 0.006

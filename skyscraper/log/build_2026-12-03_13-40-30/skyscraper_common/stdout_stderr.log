@@ -1,0 +1,18 @@
+running egg_info
+writing ../../build/skyscraper_common/skyscraper_common.egg-info/PKG-INFO
+writing dependency_links to ../../build/skyscraper_common/skyscraper_common.egg-info/dependency_links.txt
+writing entry points to ../../build/skyscraper_common/skyscraper_common.egg-info/entry_points.txt
+writing requirements to ../../build/skyscraper_common/skyscraper_common.egg-info/requires.txt
+writing top-level names to ../../build/skyscraper_common/skyscraper_common.egg-info/top_level.txt
+reading manifest file '../../build/skyscraper_common/skyscraper_common.egg-info/SOURCES.txt'
+writing manifest file '../../build/skyscraper_common/skyscraper_common.egg-info/SOURCES.txt'
+running build
+running build_py
+running install
+running install_lib
+running install_data
+running install_egg_info
+removing '/home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/lib/python3.10/site-packages/skyscraper_common-0.1.0-py3.10.egg-info' (and everything under it)
+Copying ../../build/skyscraper_common/skyscraper_common.egg-info to /home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/install/skyscraper_common/lib/python3.10/site-packages/skyscraper_common-0.1.0-py3.10.egg-info
+running install_scripts
+writing list of installed files to '/home/cc/ee106a/fa26/class/ee106a-afk/ros_workspaces/106a_finalproj/skyscraper/build/skyscraper_common/install.log'
