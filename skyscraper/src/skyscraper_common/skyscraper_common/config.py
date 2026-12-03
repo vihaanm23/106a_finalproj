@@ -19,14 +19,14 @@ Tower frame convention:
 
 import math
 
-# ---- Block (Jenga) dimensions [m]  TODO(team): measure our set with calipers
-BLOCK_LENGTH = 0.075
-BLOCK_WIDTH = 0.025
-BLOCK_HEIGHT = 0.015
-# Clearance between side-by-side blocks in a layer. NOTE: the gripper fingers have
-# to fit (and open) in this gap when placing side blocks; see FINGER_THICKNESS and
-# the finger-clearance warning the orchestrator prints at startup.
-BLOCK_GAP = 0.002
+# ---- Blocks [m]: red, green and blue blocks lying flat (0.15 x 0.05 face up)
+BLOCK_LENGTH = 0.15
+BLOCK_WIDTH = 0.05
+BLOCK_HEIGHT = 0.03
+# Clearance between side-by-side blocks in a layer. The gripper fingers have to fit
+# (and open) in this gap when placing side blocks; the orchestrator prints the
+# finger-clearance numbers (GRIPPER_OPEN_WIDTH, FINGER_THICKNESS) at startup.
+BLOCK_GAP = 0.02
 
 # ---- Tower
 NUM_LAYERS = 3
@@ -34,15 +34,26 @@ BLOCKS_PER_LAYER = 3
 TOWER_BASE_XY = None          # (x, y) in base_link, or None to use the tape centroid
 TOWER_YAW_RAD = 0.0           # 0 = layer-0 blocks run along base_link x
 PLACE_ORDER = [1, 0, 2]       # slot order within a layer (middle first)
+# Color of each slot across a layer (slot 0, 1, 2), same for every layer: R G B.
+# Slot 0 is on the -y side of even layers (tower frame) and the +x side of odd layers.
+BLOCK_PLAN = ['red', 'green', 'blue']
 
-# ---- Colored tape (tower base marker)   TODO(team): run hsv_tuner and copy values
+# ---- Colors: HSV ranges, OpenCV units (H 0..179, S/V 0..255)
+# Each <COLOR>_HSV is a flat list of ranges, 4 numbers per range:
+#   [h_min, h_max, s_min, v_min,  h_min2, h_max2, s_min2, v_min2, ...]
+# Red wraps around hue 0, so it has two ranges.   TODO(team): run hsv_tuner
+BLOCK_COLORS = ['red', 'green', 'blue']
+RED_HSV = [0, 10, 100, 60, 170, 179, 100, 60]
+GREEN_HSV = [40, 85, 80, 50]
+BLUE_HSV = [100, 130, 120, 50]
+# Purple sits between blue (H <= 130) and red's upper range (H >= 170): keep the gaps.
+PURPLE_HSV = [135, 165, 60, 40]
+
+# ---- Colored tape (tower base marker)
+# The tape uses <TAPE_COLOR>_HSV above; it must not be one of the block colors.
 # Tip: lay the tape as a square OUTLINE slightly larger than the tower footprint
-# (~12 cm) so the centroid is still visible once blocks sit on top.
-TAPE_COLOR_NAME = 'blue'
-TAPE_H_MIN = 100              # OpenCV hue is 0..179
-TAPE_H_MAX = 130
-TAPE_S_MIN = 120
-TAPE_V_MIN = 50
+# (~25 cm) so the centroid is still visible once blocks sit on top.
+TAPE_COLOR = 'purple'
 TAPE_MIN_POINTS = 30
 TAPE_MAX_Z_ABOVE_TABLE = 0.008  # tape points must be this close to the table
 
@@ -50,18 +61,13 @@ TAPE_MAX_Z_ABOVE_TABLE = 0.008  # tape points must be this close to the table
 TABLE_Z = None                # None = estimate from point cloud (median); else fixed
 WORKSPACE_X = (-0.6, 0.6)
 WORKSPACE_Y = (0.2, 0.8)      # lab5 used max_y = 0.79
-BLOCK_Z_MIN_ABOVE_TABLE = 0.006
-BLOCK_Z_MAX_ABOVE_TABLE = 0.025
-TOWER_EXCLUSION_RADIUS = 0.10  # loose blocks closer than this to the tower are ignored
+BLOCK_Z_MIN_ABOVE_TABLE = 0.006  # tower_state: points this far above the table are tower
+TOWER_EXCLUSION_RADIUS = 0.18  # loose blocks closer than this to the tower are ignored
 BLOCK_AREA_TOL = 0.4          # accept +-40% of expected footprint area / side length
+MIN_BLOB_AREA = 0.002         # [m^2] color blobs smaller than this are ignored silently
+MAX_BLOBS_PER_COLOR = 10      # keep at most this many (largest) valid blobs per color
 TOPDOWN_PX_PER_M = 1000       # 1 px = 1 mm in the top-down image
 MORPH_KERNEL_PX = 7           # closing kernel that fills holes between cloud points
-# Optional color gate for blocks (wood is hard to segment; off by default)
-USE_BLOCK_COLOR_FILTER = False
-BLOCK_H_MIN = 5
-BLOCK_H_MAX = 35
-BLOCK_S_MIN = 30
-BLOCK_V_MIN = 80
 # Snapshot consolidation (lab8 style): median over several frames
 SNAPSHOT_FRAMES = 6
 CLUSTER_RADIUS = 0.02         # detections closer than this are the same block
@@ -70,8 +76,8 @@ DETECT_TIMEOUT_SEC = 8.0
 PROCESS_PERIOD_SEC = 0.1      # perception nodes skip clouds that arrive faster
 
 # ---- Tower state estimation
-TOWER_BOX_HALF = 0.08         # half size of the box around the tower center
-TOWER_TABLE_RING = (0.12, 0.25)  # ring (inner, outer radius) used for local table z
+TOWER_BOX_HALF = 0.12         # half size of the box around the tower center
+TOWER_TABLE_RING = (0.17, 0.30)  # ring (inner, outer radius) used for local table z
 TOWER_MIN_POINTS = 50
 VERIFY_FRAMES = 5
 
@@ -94,7 +100,7 @@ JOINT_NAMES = ['shoulder_pan_joint', 'shoulder_lift_joint', 'elbow_joint',
 # TODO(team): free-drive, run `ros2 topic echo /joint_states --once`, paste here.
 OBSERVE_JOINTS = None
 GRIPPER_LENGTH = 0.14         # wrist_3_link to fingertips, TODO(team) measure
-GRIPPER_MAX_OPENING = 0.05    # must exceed BLOCK_WIDTH with margin, TODO(team) measure
+GRIPPER_OPEN_WIDTH = 0.07     # finger gap when open; must exceed BLOCK_WIDTH, TODO(team) measure
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
 # Tool yaw = block yaw + this, so fingers close across the block's short side.
@@ -129,17 +135,17 @@ XY_TOL = 0.01
 YAW_TOL_DEG = 8.0
 
 # ---- Demolition
-DEMOLITION_MODE = 'unstack'   # 'unstack' (default, safe) or 'push'
+DEMOLITION_MODE = 'push'      # 'push' (default) or 'unstack'
 DROP_ZONE_XY = (0.30, 0.55)   # center of the drop grid
 DROP_GRID_ROWS = 3
 DROP_GRID_COLS = 4
-DROP_SPACING = 0.09
+DROP_SPACING = 0.20           # > BLOCK_LENGTH so dropped blocks don't touch
 DROP_YAW_RAD = 0.0
 DROP_ON_TAPE = False          # center the drop grid on the tape (needs TOWER_BASE_XY set)
 PUSH_HEIGHT_LAYER = 1         # fingertips at the middle of this layer
 PUSH_DIRECTION_RAD = 0.0      # push direction in base_link
-PUSH_DISTANCE = 0.15
-PUSH_START_OFFSET = 0.10      # start this far before the tower center
+PUSH_DISTANCE = 0.30
+PUSH_START_OFFSET = 0.16      # start this far before the tower center (clears the tower)
 PUSH_SPEED_SCALE = 0.1
 DEMOLITION_RADIUS = 0.30
 

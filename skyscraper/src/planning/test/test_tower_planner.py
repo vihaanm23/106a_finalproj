@@ -6,13 +6,14 @@ import pytest
 
 from planning import tower_planner as tp
 
-L, W, H, GAP = 0.075, 0.025, 0.015, 0.002
+L, W, H, GAP = 0.15, 0.05, 0.03, 0.02
+PLAN = ['red', 'green', 'blue']
 C = (0.1, 0.5)
 TZ = -0.18
 
 
 def build(tower_yaw=0.0, layers=3, n=3, order=(1, 0, 2)):
-    return tp.build_sequence(C, tower_yaw, TZ, layers, n, list(order), W, H, GAP)
+    return tp.build_sequence(C, tower_yaw, TZ, layers, n, list(order), W, H, GAP, PLAN)
 
 
 def test_slot_count_and_order():
@@ -20,6 +21,23 @@ def test_slot_count_and_order():
     assert len(seq) == 9
     assert [s.layer for s in seq] == [0, 0, 0, 1, 1, 1, 2, 2, 2]
     assert [s.index for s in seq[:3]] == [1, 0, 2]      # middle first
+
+
+def test_color_order_rgb_every_layer():
+    seq = build()
+    for k in range(3):
+        layer = sorted([s for s in seq if s.layer == k], key=lambda s: s.index)
+        assert [s.color for s in layer] == PLAN                    # R G B across the layer
+    assert [s.color for s in seq[:3]] == ['green', 'red', 'blue']  # placed middle first
+    # spatially: red at -y, green center, blue at +y on even layers
+    l0 = {s.color: s for s in seq if s.layer == 0}
+    assert l0['red'].y < l0['green'].y < l0['blue'].y
+    assert l0['green'].y - l0['red'].y == pytest.approx(W + GAP)    # pitch 0.07 m
+
+
+def test_block_plan_length_checked():
+    with pytest.raises(AssertionError):
+        tp.build_sequence(C, 0.0, TZ, 3, 3, [1, 0, 2], W, H, GAP, ['red', 'green'])
 
 
 def test_layer0_along_x_offsets_in_y():
@@ -60,8 +78,9 @@ def test_tower_yaw_rotates_everything():
 
 
 def test_demolition_order_top_first_sides_before_middle():
-    seq = tp.demolition_sequence(C, 0.0, TZ, 3, 3, [1, 0, 2], W, H, GAP)
+    seq = tp.demolition_sequence(C, 0.0, TZ, 3, 3, [1, 0, 2], W, H, GAP, PLAN)
     assert [s.layer for s in seq] == [2, 2, 2, 1, 1, 1, 0, 0, 0]
+    assert seq[2].color == 'green'
     assert seq[2].index == 1 and seq[0].index != 1 and seq[1].index != 1
 
 
@@ -89,11 +108,11 @@ def test_choose_block_skips_tower_and_picks_closest():
 
 
 def test_heights():
-    assert tp.grasp_fingertip_z(TZ, TZ, H, 0.5, 0.003) == pytest.approx(TZ + 0.0075)
+    assert tp.grasp_fingertip_z(TZ, TZ, H, 0.5, 0.003) == pytest.approx(TZ + 0.015)
     assert tp.grasp_fingertip_z(TZ, TZ, H, 0.0, 0.003) == pytest.approx(TZ + 0.003)
     surface = TZ + H
-    assert tp.place_fingertip_z(surface, H, 0.5, 0.004) == pytest.approx(surface + 0.004 + 0.0075)
-    assert tp.travel_fingertip_z(TZ, 3, H, 0.05) == pytest.approx(TZ + 0.11)
+    assert tp.place_fingertip_z(surface, H, 0.5, 0.004) == pytest.approx(surface + 0.004 + 0.015)
+    assert tp.travel_fingertip_z(TZ, 3, H, 0.05) == pytest.approx(TZ + 0.17)
 
 
 def test_expected_top_layer():
@@ -107,7 +126,14 @@ def test_expected_top_layer():
 
 
 def test_finger_clearance_math():
-    assert tp.required_gap(0.05, 0.025, 0.008) == pytest.approx(0.0225)
-    assert tp.layer_supported(3, L, W, 0.002)
-    assert not tp.layer_supported(3, L, W, 0.03)
-    assert tp.layer_supported(2, L, W, 0.04)
+    # (0.07 - 0.05)/2 + 0.008 + 0.002 = 0.020: exactly the default BLOCK_GAP
+    assert tp.required_gap(0.07, W, 0.008) == pytest.approx(0.020)
+
+
+def test_support_check_outer_center_within_layer_below():
+    assert tp.outer_offset(3, W, GAP) == pytest.approx(0.07)
+    assert tp.layer_supported(3, L, W, GAP)             # 0.070 <= 0.075
+    assert tp.layer_supported(3, L, W, 0.025)           # 0.075 <= 0.075 (edge case)
+    assert not tp.layer_supported(3, L, W, 0.03)        # 0.080 >  0.075
+    assert not tp.layer_supported(3, L, W, GAP, margin=0.01)
+    assert tp.layer_supported(1, L, W, 1.0)

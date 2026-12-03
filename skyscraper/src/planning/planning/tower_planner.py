@@ -1,6 +1,6 @@
 """Tower planner: pure Python, no ROS (unit-tested, lab8 trajectory.py style).
 
-Geometry only: slot poses, build/demolition order, drop grid, block choice and
+Geometry only: slot poses and colors, build/demolition order, drop grid, block choice and
 the fingertip heights used for pick / place. All z values are in base_link.
 Wrist (IK) heights are fingertip heights + GRIPPER_LENGTH, added in motion.py.
 """
@@ -17,7 +17,8 @@ class Slot:
     y: float
     z: float          # slot (block) center height
     yaw: float        # block long-axis yaw in base_link
-    block_h: float = 0.015
+    block_h: float = 0.03
+    color: str = ''   # required block color for this slot (from BLOCK_PLAN)
 
     @property
     def bottom_z(self):
@@ -35,29 +36,35 @@ def layer_yaw(layer, tower_yaw):
 
 
 def slot_pose(layer, index, center_xy, tower_yaw, table_z, blocks_per_layer,
-              block_w, block_h, gap):
+              block_w, block_h, gap, color=''):
     yaw = layer_yaw(layer, tower_yaw)
     off = slot_offsets(blocks_per_layer, block_w + gap)[index]
     # offset is perpendicular to the block long axis
     ox, oy = -math.sin(yaw) * off, math.cos(yaw) * off
     return Slot(layer, index, center_xy[0] + ox, center_xy[1] + oy,
-                table_z + (layer + 0.5) * block_h, yaw, block_h)
+                table_z + (layer + 0.5) * block_h, yaw, block_h, color)
 
 
 def build_sequence(center_xy, tower_yaw, table_z, num_layers, blocks_per_layer,
-                   place_order, block_w, block_h, gap):
-    """All slots in placement order: layer by layer, `place_order` inside a layer."""
+                   place_order, block_w, block_h, gap, block_plan=None):
+    """All slots in placement order: layer by layer, `place_order` inside a layer.
+
+    block_plan: one color per slot across a layer (slot 0..n-1), same for every layer.
+    """
     order = list(place_order) if place_order else list(range(blocks_per_layer))
     assert sorted(order) == list(range(blocks_per_layer)), 'PLACE_ORDER must be a permutation'
-    return [slot_pose(k, i, center_xy, tower_yaw, table_z, blocks_per_layer, block_w, block_h, gap)
+    plan = list(block_plan) if block_plan else [''] * blocks_per_layer
+    assert len(plan) == blocks_per_layer, 'BLOCK_PLAN needs one color per slot in a layer'
+    return [slot_pose(k, i, center_xy, tower_yaw, table_z, blocks_per_layer, block_w, block_h,
+                      gap, plan[i])
             for k in range(num_layers) for i in order]
 
 
 def demolition_sequence(center_xy, tower_yaw, table_z, num_layers, blocks_per_layer,
-                        place_order, block_w, block_h, gap):
+                        place_order, block_w, block_h, gap, block_plan=None):
     """Top layer first; inside a layer the reverse of the place order (sides before middle)."""
     seq = build_sequence(center_xy, tower_yaw, table_z, num_layers, blocks_per_layer,
-                         place_order, block_w, block_h, gap)
+                         place_order, block_w, block_h, gap, block_plan)
     return list(reversed(seq))
 
 
@@ -122,12 +129,20 @@ def expected_top_layer(placed_slots, table_z, block_h):
     return (top + 1) * block_h, cx, cy, layer[0].yaw
 
 
-def required_gap(gripper_max_opening, block_w, finger_thickness, margin=0.002):
+def required_gap(gripper_open_width, block_w, finger_thickness, margin=0.002):
     """Gap needed between neighbouring blocks so a finger fits and can open there."""
-    return (gripper_max_opening - block_w) / 2.0 + finger_thickness + margin
+    return (gripper_open_width - block_w) / 2.0 + finger_thickness + margin
 
 
-def layer_supported(blocks_per_layer, block_l, block_w, gap, min_overlap=0.005):
-    """True if the outer blocks of a layer are still under the next (perpendicular) layer."""
-    outer_inner_edge = slot_offsets(blocks_per_layer, block_w + gap)[-1] - block_w / 2
-    return block_l / 2 - outer_inner_edge >= min_overlap or blocks_per_layer == 1
+def outer_offset(blocks_per_layer, block_w, gap):
+    """Distance from the tower center to the center of an outer block in a layer."""
+    return slot_offsets(blocks_per_layer, block_w + gap)[-1]
+
+
+def layer_supported(blocks_per_layer, block_l, block_w, gap, margin=0.0):
+    """True if each outer block center lies within the support of the layer below.
+
+    The layer below is perpendicular, so along this layer's offset direction it spans
+    +-block_l/2 around the tower center. The outer block center must stay inside that.
+    """
+    return outer_offset(blocks_per_layer, block_w, gap) + margin <= block_l / 2 + 1e-9

@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 
 BLOCK_FIELDS = [
-    'phase', 'block_idx', 'layer', 'slot', 'pick_attempts', 'pick_success',
+    'phase', 'block_idx', 'layer', 'slot', 'color', 'pick_attempts', 'pick_success',
     'target_x', 'target_y', 'target_z', 'verify_status', 'xy_err_mm',
     'height_err_mm', 'yaw_err_deg', 'time_sec',
 ]

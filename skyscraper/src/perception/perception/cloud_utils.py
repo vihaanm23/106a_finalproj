@@ -59,6 +59,14 @@ def hsv_mask(hsv, h_min, h_max, s_min, v_min):
     return (h >= h_min) & (h <= h_max) & (s >= s_min) & (v >= v_min)
 
 
+def hsv_mask_ranges(hsv, flat_ranges):
+    """OR of several (h_min, h_max, s_min, v_min) ranges given as a flat list of 4s."""
+    mask = np.zeros(len(hsv), bool)
+    for i in range(0, len(flat_ranges) - 3, 4):
+        mask |= hsv_mask(hsv, *flat_ranges[i:i + 4])
+    return mask
+
+
 def workspace_mask(p, x_range, y_range):
     return ((p[:, 0] >= x_range[0]) & (p[:, 0] <= x_range[1])
             & (p[:, 1] >= y_range[0]) & (p[:, 1] <= y_range[1]))

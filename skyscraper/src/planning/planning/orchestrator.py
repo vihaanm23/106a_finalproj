@@ -45,6 +45,10 @@ class Failed(Exception):
     """Unrecoverable for this run: go to FAILED."""
 
 
+class NoBlock(Exception):
+    """No block of the required color is visible: stop cleanly (arm at observe, gripper open)."""
+
+
 class Orchestrator(Node):
     def __init__(self):
         super().__init__('orchestrator')
@@ -59,10 +63,14 @@ class Orchestrator(Node):
 
         # perception buffers: (time_sec, msg); time = header stamp, or receive time if none
         self.lock = threading.Lock()
-        self.buf = {k: deque(maxlen=60) for k in ('blocks', 'table', 'tape', 'tower')}
+        self.colors = list(self.cfg.BLOCK_COLORS)
+        self.buf = {k: deque(maxlen=60) for k in ['table', 'tape', 'tower'] +
+                    [f'blocks_{c}' for c in self.colors]}
         self.images = {'block': None, 'tower': None}
-        self.create_subscription(PoseArray, '/block_poses', lambda m: self._push('blocks', m), 5,
-                                 callback_group=cb)
+        for color in self.colors:      # one PoseArray topic per color label
+            self.create_subscription(PoseArray, f'/block_poses/{color}',
+                                     lambda m, k=f'blocks_{color}': self._push(k, m), 5,
+                                     callback_group=cb)
         self.create_subscription(PointStamped, '/table_z', lambda m: self._push('table', m), 5,
                                  callback_group=cb)
         self.create_subscription(PointStamped, '/tape_pose', lambda m: self._push('tape', m), 5,
@@ -170,6 +178,11 @@ class Orchestrator(Node):
                 self.set_state('DONE')
             except AbortError:
                 self.set_state('ABORTED')
+            except NoBlock as e:
+                self.get_logger().warn(f'STOPPED: {e}')
+                if self.log is not None:
+                    self.log.set(stop_reason=str(e))
+                self.set_state('STOPPED')
             except (Failed, MotionError) as e:
                 self.get_logger().error(f'FAILED: {e}')
                 self.set_state('FAILED')
@@ -197,11 +210,12 @@ class Orchestrator(Node):
         self.motion.go_observe()
         return self.now() + self.cfg.SETTLE_SEC     # trust only data stamped after this
 
-    def snapshot_blocks(self, since, tag):
+    def snapshot_blocks(self, color, since, tag):
+        """Stable detections of one color: list of (x, y, z, yaw, count), or None if no data."""
         c = self.cfg
-        msgs = self.collect('blocks', c.SNAPSHOT_FRAMES, since, c.DETECT_TIMEOUT_SEC)
+        msgs = self.collect(f'blocks_{color}', c.SNAPSHOT_FRAMES, since, c.DETECT_TIMEOUT_SEC)
         if len(msgs) < max(2, c.SNAPSHOT_FRAMES // 2):
-            self.get_logger().warn(f'Only {len(msgs)} fresh /block_poses frames')
+            self.get_logger().warn(f'Only {len(msgs)} fresh /block_poses/{color} frames')
             return None
         frames = [[(p.position.x, p.position.y, p.position.z,
                     quat_to_yaw((p.orientation.x, p.orientation.y, p.orientation.z,
@@ -209,21 +223,23 @@ class Orchestrator(Node):
         self.save_image('block', f'{tag}.png')
         return cluster_detections(frames, c.CLUSTER_RADIUS, c.MIN_CLUSTER_FRACTION)
 
-    def detect_block(self, since, tag):
-        """Stable loose block closest to the robot, outside the tower exclusion zone."""
+    def detect_block(self, color, since, tag):
+        """Nearest stable loose block of `color`, outside the tower exclusion zone."""
         self.set_state('DETECT_BLOCK')
         c = self.cfg
         center = self.tower['center'] if self.tower else None
         for attempt in range(c.MAX_DETECT_RETRIES):
-            blocks = self.snapshot_blocks(since if attempt == 0 else self.now(), f'{tag}_a{attempt}')
+            blocks = self.snapshot_blocks(color, since if attempt == 0 else self.now(),
+                                          f'{tag}_a{attempt}')
             if blocks:
                 i = tp.choose_block(blocks, center, c.TOWER_EXCLUSION_RADIUS)
                 if i is not None:
                     b = blocks[i]
-                    self.get_logger().info(f'Chose block at ({b[0]:.3f},{b[1]:.3f}) '
+                    self.get_logger().info(f'Chose {color} block at ({b[0]:.3f},{b[1]:.3f}) '
                                            f'yaw {math.degrees(b[3]):.0f}deg ({len(blocks)} seen)')
                     return b
-            self.get_logger().warn(f'No pickable block (attempt {attempt + 1}/{c.MAX_DETECT_RETRIES})')
+            self.get_logger().warn(f'No pickable {color} block '
+                                   f'(attempt {attempt + 1}/{c.MAX_DETECT_RETRIES})')
             time.sleep(0.5)
         return None
 
@@ -309,17 +325,28 @@ class Orchestrator(Node):
 
     def check_feasibility(self):
         c = self.cfg
-        need = tp.required_gap(c.GRIPPER_MAX_OPENING, c.BLOCK_WIDTH, c.FINGER_THICKNESS)
+        need = tp.required_gap(c.GRIPPER_OPEN_WIDTH, c.BLOCK_WIDTH, c.FINGER_THICKNESS)
+        outer = tp.outer_offset(c.BLOCKS_PER_LAYER, c.BLOCK_WIDTH, c.BLOCK_GAP)
+        self.get_logger().info(
+            f'Finger clearance: (GRIPPER_OPEN_WIDTH {c.GRIPPER_OPEN_WIDTH * 1000:.0f} - '
+            f'BLOCK_WIDTH {c.BLOCK_WIDTH * 1000:.0f})/2 + FINGER_THICKNESS '
+            f'{c.FINGER_THICKNESS * 1000:.0f} + 2 margin = {need * 1000:.1f} mm needed, '
+            f'BLOCK_GAP = {c.BLOCK_GAP * 1000:.1f} mm. Support: outer block center at '
+            f'{outer * 1000:.1f} mm, layer below spans +-{c.BLOCK_LENGTH * 500:.1f} mm.')
         if c.BLOCKS_PER_LAYER > 1 and c.BLOCK_GAP < need:
             self.get_logger().warn(
-                f'BLOCK_GAP={c.BLOCK_GAP * 1000:.0f} mm but a finger needs ~{need * 1000:.0f} mm '
-                'to fit and open between neighbouring blocks: side placements may bump the '
-                'middle block. See README "finger clearance".')
+                f'BLOCK_GAP {c.BLOCK_GAP * 1000:.1f} mm < {need * 1000:.1f} mm needed for a '
+                'finger to fit and open between neighbouring blocks: side placements may bump '
+                'the middle block. See README "finger clearance".')
         if not tp.layer_supported(c.BLOCKS_PER_LAYER, c.BLOCK_LENGTH, c.BLOCK_WIDTH, c.BLOCK_GAP):
-            self.get_logger().warn('With this BLOCK_GAP the outer blocks are not supported by '
-                                   'the layer above.')
-        if c.GRIPPER_MAX_OPENING < c.BLOCK_WIDTH + 0.01:
-            self.get_logger().warn('GRIPPER_MAX_OPENING leaves < 5 mm per side around a block.')
+            self.get_logger().warn(
+                f'Outer block center ({outer * 1000:.1f} mm) is outside the support of the '
+                f'layer below (+-{c.BLOCK_LENGTH * 500:.1f} mm): reduce BLOCK_GAP.')
+        if c.GRIPPER_OPEN_WIDTH < c.BLOCK_WIDTH + 0.01:
+            self.get_logger().warn('GRIPPER_OPEN_WIDTH leaves < 5 mm per side around a block.')
+        missing = [col for col in c.BLOCK_PLAN if col not in self.colors]
+        if missing:
+            raise Failed(f'BLOCK_PLAN colors {missing} are not in BLOCK_COLORS {self.colors}')
 
     # ---- build ----------------------------------------------------------------------
     def run_build(self):
@@ -337,7 +364,11 @@ class Orchestrator(Node):
                                f'table z {table_z:.3f}')
         slots = tp.build_sequence(center, c.TOWER_YAW_RAD, table_z, c.NUM_LAYERS,
                                   c.BLOCKS_PER_LAYER, c.PLACE_ORDER, c.BLOCK_WIDTH,
-                                  c.BLOCK_HEIGHT, c.BLOCK_GAP)
+                                  c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN)
+        self.get_logger().info('Build plan: ' + ' | '.join(
+            ' '.join(s.color[:1].upper() for s in sorted(
+                [s for s in slots if s.layer == k], key=lambda s: s.index))
+            for k in range(c.NUM_LAYERS)))
         self.log.set(mode='build', dry_run=self.dry_run, tower_center=list(center),
                      table_z=table_z, blocks_target=len(slots))
         placed, all_ok = [], True
@@ -347,9 +378,12 @@ class Orchestrator(Node):
             while attempts <= c.MAX_PICK_RETRIES:
                 attempts += 1
                 since = self.go_observe()
-                blk = self.detect_block(since, f'detect_{i:02d}_{attempts}')
+                blk = self.detect_block(slot.color, since, f'detect_{i:02d}_{attempts}')
                 if blk is None:
-                    raise Failed(f'No loose blocks found for slot {i}')
+                    self.log.set(layers_completed=len(placed) // c.BLOCKS_PER_LAYER,
+                                 tower_success=False)
+                    raise NoBlock(f'No {slot.color} block visible for slot {i} '
+                                  f'(layer {slot.layer}, position {slot.index})')
                 try:
                     self.set_state('PICK')
                     self.motion.pick(blk[0], blk[1], table_z, blk[3], table_z)
@@ -367,6 +401,7 @@ class Orchestrator(Node):
                     continue
                 break
             row = dict(phase='build', block_idx=i, layer=slot.layer, slot=slot.index,
+                       color=slot.color,
                        pick_attempts=attempts, pick_success=v is not None,
                        target_x=slot.x, target_y=slot.y, target_z=slot.z,
                        verify_status=v['status'] if v else 'failed',
@@ -436,7 +471,9 @@ class Orchestrator(Node):
 
         # final pass: where did the blocks end up?
         since = self.go_observe()
-        blocks = self.snapshot_blocks(since, 'demolish_final') or []
+        blocks = []
+        for color in self.colors:
+            blocks += self.snapshot_blocks(color, since, f'demolish_final_{color}') or []
         inside = [b for b in blocks
                   if math.hypot(b[0] - center[0], b[1] - center[1]) <= c.DEMOLITION_RADIUS]
         if c.DEMOLITION_MODE == 'push':
@@ -454,7 +491,7 @@ class Orchestrator(Node):
         c = self.cfg
         slots = [s for s in tp.demolition_sequence(
             center, c.TOWER_YAW_RAD, table_z, c.NUM_LAYERS, c.BLOCKS_PER_LAYER, c.PLACE_ORDER,
-            c.BLOCK_WIDTH, c.BLOCK_HEIGHT, c.BLOCK_GAP) if s.layer < n_layers]
+            c.BLOCK_WIDTH, c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN) if s.layer < n_layers]
         drop_center = tuple(c.DROP_ZONE_XY)
         if c.DROP_ON_TAPE:
             if c.TOWER_BASE_XY is None:
@@ -479,6 +516,7 @@ class Orchestrator(Node):
                 self.get_logger().error(f'Unstack block {i} failed: {e}')
                 self.recover_block((slot.x, slot.y, slot.z, slot.yaw), table_z, slot.bottom_z)
             self.log.log_block(phase='demolish', block_idx=i, layer=slot.layer, slot=slot.index,
+                               color=slot.color,
                                pick_attempts=1, pick_success=ok, target_x=cell[0],
                                target_y=cell[1], target_z=table_z,
                                verify_status='ok' if ok else 'failed',

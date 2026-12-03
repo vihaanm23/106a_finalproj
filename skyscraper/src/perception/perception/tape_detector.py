@@ -3,7 +3,8 @@
 Publishes
   /tape_pose    geometry_msgs/PointStamped (base_link): median of tape points
   /tape_points  sensor_msgs/PointCloud2 of the tape points (rviz)
-Tune with: ros2 run perception hsv_tuner, then `ros2 param set /tape_detector tape_h_min ...`
+Tape color: TAPE_COLOR (default purple), thresholds <TAPE_COLOR>_HSV from config.py.
+Tune with: ros2 run perception hsv_tuner --ros-args -p color:=purple   (press p)
 """
 
 import time
@@ -18,13 +19,15 @@ from sensor_msgs_py import point_cloud2 as pc2
 
 from perception import cloud_utils as cu
 from perception.block_geometry import estimate_table_z
+from skyscraper_common import config
 from skyscraper_common.ros_params import declare_config_params, read_config
 
+HSV_PARAMS = [n for n in dir(config) if n.endswith('_HSV')]    # RED_HSV, PURPLE_HSV, ...
 PARAMS = [
     'BASE_FRAME', 'POINTCLOUD_TOPIC', 'TABLE_Z', 'WORKSPACE_X', 'WORKSPACE_Y',
-    'TAPE_COLOR_NAME', 'TAPE_H_MIN', 'TAPE_H_MAX', 'TAPE_S_MIN', 'TAPE_V_MIN',
-    'TAPE_MIN_POINTS', 'TAPE_MAX_Z_ABOVE_TABLE', 'PROCESS_PERIOD_SEC',
-]
+    'TAPE_COLOR', 'TAPE_MIN_POINTS', 'TAPE_MAX_Z_ABOVE_TABLE', 'PROCESS_PERIOD_SEC',
+    'BLOCK_COLORS',
+] + HSV_PARAMS
 
 
 class TapeDetector(Node):
@@ -38,9 +41,16 @@ class TapeDetector(Node):
         self.points_pub = self.create_publisher(PointCloud2, '/tape_points', 1)
         self.create_subscription(PointCloud2, c.POINTCLOUD_TOPIC, self.cloud_cb, 1)
         self.last_t = 0.0
-        self.get_logger().info(
-            f'tape_detector: {c.TAPE_COLOR_NAME} tape, H[{c.TAPE_H_MIN},{c.TAPE_H_MAX}] '
-            f'S>={c.TAPE_S_MIN} V>={c.TAPE_V_MIN}')
+        self.get_logger().info(f'tape_detector: {c.TAPE_COLOR} tape, HSV {self.ranges(c)}')
+        if c.TAPE_COLOR in c.BLOCK_COLORS:
+            self.get_logger().warn(f'TAPE_COLOR {c.TAPE_COLOR} is also a block color: '
+                                   'blocks will be mistaken for tape')
+
+    def ranges(self, c):
+        name = f'{c.TAPE_COLOR.upper()}_HSV'
+        if not hasattr(c, name):
+            raise ValueError(f'No {name} in config.py for TAPE_COLOR={c.TAPE_COLOR}')
+        return getattr(c, name)
 
     def cloud_cb(self, msg):
         c = read_config(self, PARAMS)
@@ -59,7 +69,7 @@ class TapeDetector(Node):
             return
         table_z = c.TABLE_Z if c.TABLE_Z is not None else estimate_table_z(p[:, 2])
         hsv = cu.rgb_to_hsv(rgb)
-        mask = cu.hsv_mask(hsv, c.TAPE_H_MIN, c.TAPE_H_MAX, c.TAPE_S_MIN, c.TAPE_V_MIN)
+        mask = cu.hsv_mask_ranges(hsv, [int(v) for v in self.ranges(c)])
         mask &= p[:, 2] <= table_z + c.TAPE_MAX_Z_ABOVE_TABLE
         tape = p[mask]
         if len(tape) < c.TAPE_MIN_POINTS:
