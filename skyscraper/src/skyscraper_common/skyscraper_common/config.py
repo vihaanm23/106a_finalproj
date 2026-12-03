@@ -150,6 +150,12 @@ PUSH_SPEED_SCALE = 0.1
 DEMOLITION_RADIUS = 0.30
 
 # ---- Orchestrator
+# Pick retries: each retry goes back to observe, re-detects and re-plans from scratch.
+GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
+GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
+SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
+SEARCH_MAX_RAISE = 0.15       # ... up to this far above the observe pose (0 = never raise)
+PLAN_ATTEMPTS = 3             # retry a failed RRT plan this many times before giving up
 MAX_PICK_RETRIES = 2
 MAX_DETECT_RETRIES = 5
 ON_FAIL = 'continue'          # 'continue' or 'stop' after a failed verification

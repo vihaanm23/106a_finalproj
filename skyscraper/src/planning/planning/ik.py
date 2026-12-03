@@ -16,7 +16,7 @@ import numpy as np
 from builtin_interfaces.msg import Duration
 from geometry_msgs.msg import PoseStamped
 from moveit_msgs.msg import Constraints, JointConstraint, RobotTrajectory
-from moveit_msgs.srv import GetMotionPlan, GetPositionIK
+from moveit_msgs.srv import GetMotionPlan, GetPositionFK, GetPositionIK
 from sensor_msgs.msg import JointState
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
@@ -86,6 +86,8 @@ class IKPlanner:
                                             callback_group=callback_group)
         self.plan_client = node.create_client(GetMotionPlan, '/plan_kinematic_path',
                                               callback_group=callback_group)
+        self.fk_client = node.create_client(GetPositionFK, '/compute_fk',
+                                            callback_group=callback_group)
 
     def wait_for_services(self, timeout=10.0):
         ok = True
@@ -121,6 +123,26 @@ class IKPlanner:
                 self.log.warn(f'IK failed at ({x:.3f},{y:.3f},{z:.3f}), code {result.error_code.val}')
             return None
         return positions_by_name(result.solution.joint_state, self.joint_names)
+
+    # ---- FK ------------------------------------------------------------------
+    def compute_fk(self, js):
+        """wrist_3_link pose in base_link for a JointState: ((x, y, z), (qx, qy, qz, qw)) or None."""
+        if self.fake:
+            return None
+        if not self.fk_client.wait_for_service(timeout_sec=2.0):
+            self.log.error('/compute_fk service not available')
+            return None
+        req = GetPositionFK.Request()
+        req.header.frame_id = 'base_link'
+        req.fk_link_names = [IK_LINK]
+        req.robot_state.joint_state = js
+        result = wait_future(self.fk_client.call_async(req), 5.0)
+        if result is None or result.error_code.val != 1 or not result.pose_stamped:
+            self.log.error('FK failed')
+            return None
+        p = result.pose_stamped[0].pose
+        return ((p.position.x, p.position.y, p.position.z),
+                (p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w))
 
     # ---- joint-space planning (RRTConnect) -----------------------------------
     def plan_to_joints(self, start_js, target_positions, speed_scale=0.3, planning_time=5.0):

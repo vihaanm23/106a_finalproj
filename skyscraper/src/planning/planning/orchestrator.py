@@ -223,12 +223,13 @@ class Orchestrator(Node):
         self.save_image('block', f'{tag}.png')
         return cluster_detections(frames, c.CLUSTER_RADIUS, c.MIN_CLUSTER_FRACTION)
 
-    def detect_block(self, color, since, tag):
+    def detect_block(self, color, since, tag, tries=None):
         """Nearest stable loose block of `color`, outside the tower exclusion zone."""
         self.set_state('DETECT_BLOCK')
         c = self.cfg
         center = self.tower['center'] if self.tower else None
-        for attempt in range(c.MAX_DETECT_RETRIES):
+        tries = tries or c.MAX_DETECT_RETRIES
+        for attempt in range(tries):
             blocks = self.snapshot_blocks(color, since if attempt == 0 else self.now(),
                                           f'{tag}_a{attempt}')
             if blocks:
@@ -239,9 +240,46 @@ class Orchestrator(Node):
                                            f'yaw {math.degrees(b[3]):.0f}deg ({len(blocks)} seen)')
                     return b
             self.get_logger().warn(f'No pickable {color} block '
-                                   f'(attempt {attempt + 1}/{c.MAX_DETECT_RETRIES})')
+                                   f'(attempt {attempt + 1}/{tries})')
             time.sleep(0.5)
         return None
+
+    def find_block(self, color, since, tag):
+        """detect_block() from the observe pose; if nothing, raise the camera step by step."""
+        c = self.cfg
+        blk = self.detect_block(color, since, tag)
+        raised = 0.0
+        while blk is None and raised + 1e-6 < c.SEARCH_MAX_RAISE:
+            step = min(c.SEARCH_RAISE_STEP, c.SEARCH_MAX_RAISE - raised)
+            self.set_state('SEARCH')
+            try:
+                self.motion.raise_camera(step)
+            except MotionError as e:
+                self.get_logger().warn(f'Search stopped: {e}')
+                break
+            raised += step
+            self.get_logger().info(f'No {color} block seen: camera raised {raised * 100:.0f} cm, '
+                                   'looking again')
+            blk = self.detect_block(color, self.now() + c.SETTLE_SEC,
+                                    f'{tag}_up{round(raised * 100)}', tries=2)
+        return blk
+
+    def grasp_missed(self, color, blk, table_z, tag):
+        """After a pick: back to observe; the block still lying at the pick spot = missed grasp."""
+        c = self.cfg
+        if not c.GRASP_CHECK or self.dry_run:
+            return False
+        self.set_state('CHECK_GRASP')
+        since = self.go_observe()
+        blocks = self.snapshot_blocks(color, since, tag)
+        if blocks is None:
+            self.get_logger().warn('Grasp check: no perception data, assuming the grasp worked')
+            return False
+        for b in blocks:
+            on_table = b[2] < table_z + c.BLOCK_HEIGHT + 0.02     # ignore the block in the gripper
+            if on_table and math.hypot(b[0] - blk[0], b[1] - blk[1]) < c.GRASP_CHECK_RADIUS:
+                return True
+        return False
 
     def measure_table_z(self, since):
         if self.cfg.TABLE_Z is not None:
@@ -372,13 +410,14 @@ class Orchestrator(Node):
         self.log.set(mode='build', dry_run=self.dry_run, tower_center=list(center),
                      table_z=table_z, blocks_target=len(slots))
         placed, all_ok = [], True
+        self.grasp_misses = 0
         for i, slot in enumerate(slots):
             t0 = time.time()
             attempts, v, blk = 0, None, None
             while attempts <= c.MAX_PICK_RETRIES:
                 attempts += 1
                 since = self.go_observe()
-                blk = self.detect_block(slot.color, since, f'detect_{i:02d}_{attempts}')
+                blk = self.find_block(slot.color, since, f'detect_{i:02d}_{attempts}')
                 if blk is None:
                     self.log.set(layers_completed=len(placed) // c.BLOCKS_PER_LAYER,
                                  tower_success=False)
@@ -387,6 +426,14 @@ class Orchestrator(Node):
                 try:
                     self.set_state('PICK')
                     self.motion.pick(blk[0], blk[1], table_z, blk[3], table_z)
+                    if self.grasp_missed(slot.color, blk, table_z, f'grasp_{i:02d}_{attempts}'):
+                        self.grasp_misses += 1
+                        self.log.set(grasp_misses=self.grasp_misses)
+                        self.get_logger().warn(
+                            f'Grasp missed: {slot.color} block still at ({blk[0]:.3f},{blk[1]:.3f}). '
+                            f'Retrying (attempt {attempts}/{c.MAX_PICK_RETRIES + 1})')
+                        self.motion.gripper(False)
+                        continue
                     self.set_state('PLACE')
                     self.motion.place(slot.x, slot.y, slot.bottom_z, slot.yaw, table_z)
                 except MotionError as e:

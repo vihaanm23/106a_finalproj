@@ -152,9 +152,15 @@ class MotionExecutor:
     def go_joints(self, positions, label='joints', speed_scale=None):
         self.check_abort()
         speed = speed_scale or self.cfg.MOVE_SPEED_SCALE
-        jt = self.ik.plan_to_joints(self.current_js(), positions, speed, self.cfg.PLANNING_TIME)
+        tries = max(1, int(self.cfg.PLAN_ATTEMPTS))
+        jt = None
+        for k in range(tries):      # RRTConnect is random: a second try often succeeds
+            jt = self.ik.plan_to_joints(self.current_js(), positions, speed, self.cfg.PLANNING_TIME)
+            if jt is not None:
+                break
+            self.log.warn(f'Planning to {label} failed (try {k + 1}/{tries})')
         if jt is None:
-            raise MotionError(f'Planning to {label} failed')
+            raise MotionError(f'Planning to {label} failed after {tries} tries')
         self.execute(jt, label)
 
     def go_observe(self):
@@ -291,6 +297,22 @@ class MotionExecutor:
         self.move_line((ex, ey, f_push + L), c.PUSH_SPEED_SCALE, 'push')
         self.move_line((ex, ey, z_travel), c.APPROACH_SPEED_SCALE, 'up push')
         self.gripper(False)
+
+    def raise_camera(self, dz):
+        """Move the wrist (and camera) straight up by dz, same orientation, to see more table."""
+        self.check_abort()
+        fk = self.ik.compute_fk(self.current_js())
+        if fk is None:
+            raise MotionError('Cannot raise the camera: no FK')
+        xyz, quat = fk
+        c = self.cfg
+        jt = self.ik.cartesian_path(self.current_positions(), xyz, (xyz[0], xyz[1], xyz[2] + dz),
+                                    quat, c.APPROACH_SPEED_SCALE, c.MAX_CART_SPEED, c.CART_STEP,
+                                    c.MAX_JOINT_STEP)
+        if jt is None:
+            raise MotionError(f'Cannot raise the camera {dz * 100:.0f} cm (out of reach)')
+        self.execute(jt, 'raise camera')
+        self.wrist = None      # not a tool-down pose; go_observe() plans back from here
 
     def recover(self, table_z):
         """After a failure: straight up to travel height, then back to observe."""

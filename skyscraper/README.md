@@ -162,6 +162,12 @@ block's own error.
 - **Block choice:** each tower slot has a color (`BLOCK_PLAN`). The robot picks the detected
   block of that color nearest the robot base, skipping anything within
   `TOWER_EXCLUSION_RADIUS` of the tower.
+- **Pick retries:** after each pick the arm returns to the observe pose and looks at the pick
+  spot. If a block of that color is still lying there (within `GRASP_CHECK_RADIUS`), the grasp
+  missed: it opens the gripper, re-detects and re-plans, up to `MAX_PICK_RETRIES` times. If the
+  needed color isn't visible, the camera rises straight up in `SEARCH_RAISE_STEP` steps (up to
+  `SEARCH_MAX_RAISE`) to see more of the table. A failed RRT plan is retried `PLAN_ATTEMPTS`
+  times. The number of missed grasps goes into `summary.json` as `grasp_misses`.
 - **Grasp:** tool orientation = down quaternion rotated about z by (block yaw + 90°). Of the
   two grasps 180° apart, we take the one with the smallest wrist_3 rotation that passes the
   joint limit.
