@@ -1,0 +1,14 @@
+# Skyscraper Python dependencies.
+# Create the venv WITH system site packages, because rclpy, cv_bridge, tf2_ros etc.
+# come from the ROS install and are not pip-installable (same as lab8):
+#   python3 -m venv --system-site-packages ~/skyscraper_venv
+#   source ~/skyscraper_venv/bin/activate
+#   pip install -r requirements.txt
+numpy
+scipy
+transforms3d
+matplotlib
+pyyaml
+pytest
+# Only if `python3 -c "import cv2"` fails (prefer the system python3-opencv that cv_bridge uses):
+# opencv-python

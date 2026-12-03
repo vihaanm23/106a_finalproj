@@ -1,0 +1,26 @@
+# MoveIt collision objects (lab5 defaults). All boxes: size [x, y, z], center [x, y, z] in m.
+# TODO(team): re-measure the table height. The table box top is 0.275 m below base_link
+# here, i.e. ~0.1 m BELOW the real table (~-0.18): fingertips must be able to reach the
+# real table without the gripper box colliding with this one. Keep that margin.
+frame_id: base_link
+world_obstacles:
+  table:
+    size: [2.0, 2.5, 0.05]
+    center: [0.0, 0.0, -0.3]
+  wall:
+    size: [2.0, 0.5, 3.0]
+    center: [0.0, -1.0, 0.5]
+  computer:
+    size: [0.35, 0.25, 1.0]
+    center: [0.10, 1.0, 0.02]
+attached_obstacles:
+  camera_mount:
+    link: wrist_3_link
+    size: [0.10, 0.08, 0.06]
+    center: [0.025, 0.10, 0.0]
+    touch_links: [wrist_3_link, wrist_2_link, wrist_1_link, tool0]
+  gripper:
+    link: wrist_3_link
+    size: [0.065, 0.065, 0.17]
+    center: [0.0, 0.0, 0.1]
+    touch_links: [wrist_3_link, wrist_2_link, wrist_1_link, tool0]
