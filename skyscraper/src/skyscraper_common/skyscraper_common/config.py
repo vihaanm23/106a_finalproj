@@ -32,7 +32,7 @@ BLOCK_HEIGHT = 0.014
 BLOCK_GAP = 0.025
 
 # ---- Tower: 2 layers of 2 blocks, layers crossed at 90 deg
-NUM_LAYERS = 2
+NUM_LAYERS = 4
 BLOCKS_PER_LAYER = 2
 TOWER_BASE_XY = None          # (x, y) in base_link, or None to use the tape centroid
 TOWER_YAW_RAD = 0.0           # 0 = layer-0 blocks run along base_link x
@@ -44,7 +44,7 @@ BLOCK_PLAN = ['red', 'blue']
 # BLOCK_PLAN when not empty. Needs BLOCKS_PER_LAYER blocks of each layer's color. One color
 # per layer keeps the tower re-detection simple: no two layers share a color, so blocks of
 # different layers never merge into one blob seen from above.
-LAYER_COLORS = ['red', 'blue', 'green']
+LAYER_COLORS = ['red', 'green', 'red', 'green']
 
 # ---- Colors: HSV ranges, OpenCV units (H 0..179, S/V 0..255)
 # Each <COLOR>_HSV is a flat list of ranges, 4 numbers per range:
