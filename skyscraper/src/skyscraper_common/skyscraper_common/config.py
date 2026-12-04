@@ -70,19 +70,19 @@ TABLE_Z = None                # None = estimate from point cloud (median); else 
 WORKSPACE_X = (-0.6, 0.6)
 WORKSPACE_Y = (0.2, 0.8)      # lab5 used max_y = 0.79
 BLOCK_Z_MIN_ABOVE_TABLE = 0.006  # tower_state: points this far above the table are tower
-TOWER_EXCLUSION_RADIUS = 0.18  # loose blocks closer than this to the tower are ignored
-BLOCK_AREA_TOL = 0.4          # accept +-40% of expected footprint area / side length
-MIN_BLOB_AREA = 0.0002         # [m^2] color blobs smaller than this are ignored silently
+TOWER_EXCLUSION_RADIUS = 0.12  # (was 0.18) loose blocks closer than this to the tower are ignored
+BLOCK_AREA_TOL = 0.6          # (was 0.4) accept +-60% of expected footprint area / side length
+MIN_BLOB_AREA = 0.0001         # (was 0.0002) [m^2] color blobs smaller than this are ignored silently
 MAX_BLOBS_PER_COLOR = 10      # keep at most this many (largest) valid blobs per color
 TOPDOWN_PX_PER_M = 1000       # 1 px = 1 mm in the top-down image
 MORPH_KERNEL_PX = 7           # closing kernel that fills holes between cloud points
 # Block center = mean of the block's top-face points: those within this of its top z.
 # Keeps the colored sides out of the mean. Raise if blocks are missed (noisy depth).
-TOP_FACE_BAND = 0.005
+TOP_FACE_BAND = 0.008         # (was 0.005)
 # Snapshot consolidation (lab8 style): median over several frames
-SNAPSHOT_FRAMES = 6
-CLUSTER_RADIUS = 0.02         # detections closer than this are the same block
-MIN_CLUSTER_FRACTION = 0.5    # keep blocks seen in >= this fraction of frames
+SNAPSHOT_FRAMES = 10          # (was 6)
+CLUSTER_RADIUS = 0.03         # (was 0.02) detections closer than this are the same block
+MIN_CLUSTER_FRACTION = 0.3    # (was 0.5) keep blocks seen in >= this fraction of frames
 DETECT_TIMEOUT_SEC = 8.0
 PROCESS_PERIOD_SEC = 0.1      # perception nodes skip clouds that arrive faster
 
@@ -183,7 +183,7 @@ DEMOLITION_RADIUS = 0.30
 # Close-up look: before each pick, move the camera straight over the block and re-measure it.
 CLOSEUP_LOOK = True
 CLOSEUP_CAMERA_HEIGHT = 0.33  # camera this far above the table (RealSense min range ~0.2 m)
-CLOSEUP_MAX_SHIFT = 0.04      # close-up result farther than this from the far look = other block
+CLOSEUP_MAX_SHIFT = 0.06      # (was 0.04) close-up result farther than this from the far look = other block
 # Tower re-detection: after each pick (block in hand), put the camera over the tower, find
 # the blocks already placed (by color and height) and correct the tower center / yaw, so
 # each block goes where the tower really is, not where it was planned.
