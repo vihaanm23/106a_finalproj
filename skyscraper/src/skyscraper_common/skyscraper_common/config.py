@@ -68,6 +68,9 @@ MIN_BLOB_AREA = 0.0002         # [m^2] color blobs smaller than this are ignored
 MAX_BLOBS_PER_COLOR = 10      # keep at most this many (largest) valid blobs per color
 TOPDOWN_PX_PER_M = 1000       # 1 px = 1 mm in the top-down image
 MORPH_KERNEL_PX = 7           # closing kernel that fills holes between cloud points
+# Block center/yaw from the block's depth shape (color only picks WHICH block). Fixes the
+# few-mm shift between RealSense color and depth. Falls back to color when blocks touch.
+DEPTH_REFINE = True
 # Snapshot consolidation (lab8 style): median over several frames
 SNAPSHOT_FRAMES = 6
 CLUSTER_RADIUS = 0.02         # detections closer than this are the same block

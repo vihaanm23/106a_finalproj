@@ -40,6 +40,7 @@ PARAMS = [
     'BASE_FRAME', 'POINTCLOUD_TOPIC', 'TABLE_Z', 'WORKSPACE_X', 'WORKSPACE_Y',
     'BLOCK_LENGTH', 'BLOCK_WIDTH', 'BLOCK_HEIGHT', 'BLOCK_AREA_TOL', 'MIN_BLOB_AREA',
     'MAX_BLOBS_PER_COLOR', 'TOPDOWN_PX_PER_M', 'MORPH_KERNEL_PX', 'PROCESS_PERIOD_SEC',
+    'DEPTH_REFINE',
 ] + COLOR_PARAMS
 MARKER_RGB = {'red': (0.9, 0.1, 0.1), 'green': (0.1, 0.8, 0.1), 'blue': (0.1, 0.2, 0.9)}
 
@@ -89,6 +90,13 @@ class BlockDetector(Node):
             blocks, rejected = bg.find_blobs(mask, c.WORKSPACE_X, c.WORKSPACE_Y, ppm,
                                              c.BLOCK_LENGTH, c.BLOCK_WIDTH, c.BLOCK_AREA_TOL,
                                              c.MIN_BLOB_AREA, int(c.MAX_BLOBS_PER_COLOR))
+            if c.DEPTH_REFINE:   # position + yaw from the block's depth shape, not its color
+                for i, b in enumerate(blocks):
+                    r = bg.refine_with_depth(b, p, table_z, c.WORKSPACE_X, c.WORKSPACE_Y, ppm,
+                                             c.BLOCK_LENGTH, c.BLOCK_WIDTH, c.BLOCK_HEIGHT,
+                                             c.BLOCK_AREA_TOL, int(c.MORPH_KERNEL_PX))
+                    if r is not None:
+                        blocks[i] = r
             for b in blocks:     # block top z from the depth points at the centroid
                 near = np.hypot(p[:, 0] - b['x'], p[:, 1] - b['y']) < c.BLOCK_WIDTH / 4
                 b['z'] = float(np.median(p[near, 2])) if near.any() \
@@ -130,7 +138,11 @@ class BlockDetector(Node):
                 m.color.r, m.color.g, m.color.b = MARKER_RGB.get(color, (0.8, 0.8, 0.8))
                 m.color.a = 0.8
                 markers.markers.append(m)
-                summary.append(f"{color}({b['x']:.3f},{b['y']:.3f},{math.degrees(b['yaw']):.0f}deg)")
+                shift = b.get('color_shift')
+                tag = (f" depth-fix {shift[0] * 1000:+.0f},{shift[1] * 1000:+.0f}mm" if shift
+                       else ' color-only')
+                summary.append(f"{color}({b['x']:.3f},{b['y']:.3f},{math.degrees(b['yaw']):.0f}deg"
+                               f"{tag})")
             self.pose_pubs[color].publish(pa)
         tz = PointStamped()
         tz.header.stamp = stamp
