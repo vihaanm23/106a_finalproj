@@ -432,14 +432,7 @@ class Orchestrator(Node):
                                   f'(layer {slot.layer}, position {slot.index})')
                 try:
                     self.set_state('PICK')
-                    # Block bottom from the block's own measured top, if that is higher than
-                    # the table estimate: a too-low table estimate (e.g. floor in view) can
-                    # then never drive the fingers into the table. Only ever raises the grasp.
-                    bottom_z = max(table_z, blk[2] - c.BLOCK_HEIGHT)
-                    self.get_logger().info(
-                        f'Pick heights: table {table_z:.3f}, block top {blk[2]:.3f} '
-                        f'-> bottom {bottom_z:.3f}')
-                    self.motion.pick(blk[0], blk[1], bottom_z, blk[3], table_z)
+                    self.motion.pick(blk[0], blk[1], table_z, blk[3], table_z)
                     if self.grasp_missed(slot.color, blk, table_z, f'grasp_{i:02d}_{attempts}'):
                         self.grasp_misses += 1
                         self.log.set(grasp_misses=self.grasp_misses)

@@ -138,49 +138,6 @@ def find_blobs(mask, x_range, y_range, ppm, block_l, block_w, tol,
     return blocks, rejected
 
 
-def refine_with_depth(blob, points, table_z, x_range, y_range, ppm, block_l, block_w,
-                      block_h, tol, kernel_px=7):
-    """Re-measure a color blob's center and yaw from the DEPTH points of the block.
-
-    Color only says which block it is: the RealSense color image is not perfectly
-    registered to depth, so a color blob is shifted a few mm (always the same way).
-    Here: the points higher than half a block above the table, near the blob, drawn
-    from above; the connected region under the blob center -> minAreaRect.
-    Returns an updated copy of blob (with 'refined': True), or None when the shape
-    does not look like one block (e.g. two blocks touching) -> keep the color result.
-    """
-    r = block_l / 2 + 0.03
-    near = ((points[:, 2] > table_z + 0.5 * block_h)
-            & (np.abs(points[:, 0] - blob['x']) < r) & (np.abs(points[:, 1] - blob['y']) < r))
-    if near.sum() < 30:
-        return None
-    occ = make_topdown(points[near, :2], x_range, y_range, ppm, kernel_px)
-    n, labels = cv2.connectedComponents(occ)
-    if n < 2:
-        return None
-    col, row = world_to_px(blob['x'], blob['y'], x_range, y_range, ppm)
-    col, row = int(col), int(row)
-    lab = labels[row, col] if 0 <= row < occ.shape[0] and 0 <= col < occ.shape[1] else 0
-    if lab == 0:
-        return None
-    ys, xs = np.nonzero(labels == lab)
-    rect = cv2.minAreaRect(np.column_stack((xs, ys)).astype(np.float32))
-    (cx, cy), (rw, rh) = rect[0], rect[1]
-    length, width = max(rw, rh) / ppm, min(rw, rh) / ppm
-    area = len(xs) / (ppm * ppm)
-    exp_area = block_l * block_w
-    if not (abs(area - exp_area) <= tol * exp_area
-            and abs(length - block_l) <= tol * block_l
-            and abs(width - block_w) <= tol * block_w):
-        return None
-    x, y = px_to_world(cx, cy, x_range, y_range, ppm)
-    out = dict(blob)
-    out.update({'x': float(x), 'y': float(y), 'yaw': rect_long_axis_yaw(rect),
-                'length': length, 'width': width, 'area_m2': area, 'rect': rect,
-                'refined': True, 'color_shift': (float(x) - blob['x'], float(y) - blob['y'])})
-    return out
-
-
 def draw_debug(rgb_img, detections, x_range, y_range, ppm, extra_circles=()):
     """BGR debug image: top-down colors, accepted blobs boxed in their color, rejected in white.
 
