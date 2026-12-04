@@ -107,7 +107,7 @@ OBSERVE_JOINTS = None
 #   GRIPPER_LENGTH = (z of `ros2 run tf2_ros tf2_echo base_link wrist_3_link`)
 #                    - (z of `ros2 topic echo --once /table_z`)
 GRIPPER_LENGTH = 0.14
-GRIPPER_OPEN_WIDTH = 0.07     # finger gap when open; must exceed BLOCK_WIDTH, TODO(team) measure
+GRIPPER_OPEN_WIDTH = 0.0525   # measured inside finger gap when open; must exceed BLOCK_WIDTH
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
 # Tool yaw = block yaw + this, so fingers close across the block's short side.
