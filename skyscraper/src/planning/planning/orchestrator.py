@@ -247,41 +247,60 @@ class Orchestrator(Node):
     def find_block(self, color, since, tag):
         """detect_block() from the observe pose; if nothing, search:
 
-        1. raise the camera once by SEARCH_RAISE_STEP and look,
-        2. slide SEARCH_SWEEP along the table (direction SEARCH_SWEEP_DIR_DEG in base_link)
-           and look,
+        1. climb: raise the camera SEARCH_RAISE_STEP at a time, up to SEARCH_MAX_RAISE above
+           the observe pose, looking after each step (higher = more of the table in view),
+        2. from the top of the climb, slide SEARCH_SWEEP along the table (direction
+           SEARCH_SWEEP_DIR_DEG in base_link) and look,
         3. slide 2 * SEARCH_SWEEP the other way (SEARCH_SWEEP on the other side of the start)
            and look.
-        Stops at the first block found. A blocked move (no IK) skips that step.
+        Stops at the first block found. A raise that is out of reach ends the climb there;
+        a blocked slide (no IK) skips that step. Each climb look is ONE snapshot
+        (SNAPSHOT_FRAMES frames) to keep the climb quick when SAM2 runs on a CPU.
         """
         c = self.cfg
         blk = self.detect_block(color, since, tag)
         if blk is not None:
             return blk
-        a = math.radians(c.SEARCH_SWEEP_DIR_DEG)
-        ux, uy = math.cos(a), math.sin(a)
-        s = c.SEARCH_SWEEP
-        steps = []
-        if c.SEARCH_RAISE_STEP > 0:
-            steps.append(((0.0, 0.0, c.SEARCH_RAISE_STEP), 'up'))
-        if s > 0:
-            steps.append(((s * ux, s * uy, 0.0), 'side_a'))
-            steps.append(((-2 * s * ux, -2 * s * uy, 0.0), 'side_b'))
         offset = [0.0, 0.0, 0.0]        # where the camera is now, relative to the start
-        for (dx, dy, dz), name in steps:
-            if name == 'side_b' and offset[0] == 0.0 and offset[1] == 0.0:
-                dx, dy = dx / 2, dy / 2  # side_a was out of reach: only go SEARCH_SWEEP
+
+        def move_and_look(dx, dy, dz, name, tries):
+            """(moved, block or None): shift the camera by (dx, dy, dz) and look again."""
             self.set_state('SEARCH')
             try:
                 self.motion.shift_camera(dx, dy, dz, f'search {name}')
             except MotionError as e:
                 self.get_logger().warn(f'Search step {name} skipped: {e}')
-                continue
-            offset = [offset[0] + dx, offset[1] + dy, offset[2] + dz]
+                return False, None
+            offset[0] += dx
+            offset[1] += dy
+            offset[2] += dz
             self.get_logger().info(
                 f'No {color} block seen: camera moved to ({offset[0] * 100:+.0f}, '
                 f'{offset[1] * 100:+.0f}, {offset[2] * 100:+.0f}) cm from observe, looking again')
-            blk = self.detect_block(color, self.now() + c.SETTLE_SEC, f'{tag}_{name}', tries=2)
+            return True, self.detect_block(color, self.now() + c.SETTLE_SEC, f'{tag}_{name}',
+                                           tries=tries)
+
+        # 1. climb
+        step, top = c.SEARCH_RAISE_STEP, c.SEARCH_MAX_RAISE
+        while step > 0 and offset[2] + 1e-6 < top:
+            dz = min(step, top - offset[2])
+            moved, blk = move_and_look(0.0, 0.0, dz, f'up{round((offset[2] + dz) * 100)}', 1)
+            if blk is not None:
+                return blk
+            if not moved:
+                self.get_logger().warn(f'Camera cannot go higher than '
+                                       f'{offset[2] * 100:+.0f} cm: sweeping from here')
+                break
+        # 2. + 3. sweep at the top of the climb
+        s = c.SEARCH_SWEEP
+        if s > 0:
+            a = math.radians(c.SEARCH_SWEEP_DIR_DEG)
+            ux, uy = math.cos(a), math.sin(a)
+            moved, blk = move_and_look(s * ux, s * uy, 0.0, 'side_a', 2)
+            if blk is not None:
+                return blk
+            k = 2 if moved else 1        # side_a out of reach: only go SEARCH_SWEEP
+            _moved, blk = move_and_look(-k * s * ux, -k * s * uy, 0.0, 'side_b', 2)
             if blk is not None:
                 return blk
         return None

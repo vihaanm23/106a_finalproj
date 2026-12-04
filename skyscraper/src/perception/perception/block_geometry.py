@@ -138,6 +138,68 @@ def find_blobs(mask, x_range, y_range, ppm, block_l, block_w, tol,
     return blocks, rejected
 
 
+def face_stats(cl, top_band=0.005, min_points=30):
+    """Center, yaw and size of ONE block from its points (lab5 style).
+
+    top z    = 95th percentile of the points' z
+    x, y     = MEAN of the top-face points (z within top_band of the top), so colored
+               sides seen at an angle don't pull the center sideways
+    yaw      = principal axis (PCA) of those points = the long side
+    length/width = spread of the points along / across that axis
+    Returns a dict with x, y, z, yaw, length, width and 'face' (the top-face points).
+    """
+    top_z = float(np.percentile(cl[:, 2], 95))
+    face = cl[cl[:, 2] > top_z - top_band]
+    if len(face) < min_points:
+        face = cl
+    x, y = float(face[:, 0].mean()), float(face[:, 1].mean())
+    d = face[:, :2] - (x, y)
+    _evals, evecs = np.linalg.eigh(np.cov(d.T))
+    major, minor = evecs[:, 1], evecs[:, 0]
+    yaw = normalize_block_yaw(math.atan2(major[1], major[0]))
+    u, v = d @ major, d @ minor
+    # 1st-99th percentile span of a uniform spread = 98% of the true side
+    length = float(np.percentile(u, 99) - np.percentile(u, 1)) / 0.98
+    width = float(np.percentile(v, 99) - np.percentile(v, 1)) / 0.98
+    return {'x': x, 'y': y, 'z': top_z, 'yaw': yaw, 'length': length, 'width': width,
+            'face': face}
+
+
+def block_fit(d, block_l, block_w, tol):
+    """(ok, err) for a measured blob d (area_m2, length, width) against one flat block.
+
+    ok  = area, length and width are each within +-tol (relative) of the block's
+    err = sum of the three relative errors (smaller = more like one block)
+    """
+    errs = (abs(d['area_m2'] / (block_l * block_w) - 1.0),
+            abs(d['length'] / block_l - 1.0),
+            abs(d['width'] / block_w - 1.0))
+    return all(e <= tol for e in errs), float(sum(errs))
+
+
+def measure_block(pts, x_range, y_range, ppm, kernel_px=7, top_band=0.005, min_points=30):
+    """Pose and size of ONE block from its points alone (e.g. the points in a SAM2 mask).
+
+    Center / yaw / length / width as in face_stats; area = the top face drawn from
+    above at `ppm` with holes closed. Returns a dict like blocks_from_points ('rect' is
+    in the workspace top-down image, for draw_debug), or None if under min_points.
+    """
+    if len(pts) < min_points:
+        return None
+    d = face_stats(pts, top_band, min_points)
+    face = d.pop('face')
+    col, row = world_to_px(face[:, 0], face[:, 1], x_range, y_range, ppm)
+    col_i, row_i = np.floor(col).astype(np.int64), np.floor(row).astype(np.int64)
+    c0, r0 = col_i.min() - kernel_px, row_i.min() - kernel_px
+    occ = np.zeros((row_i.max() - r0 + kernel_px + 1, col_i.max() - c0 + kernel_px + 1),
+                   np.uint8)
+    occ[row_i - r0, col_i - c0] = 255
+    d['area_m2'] = cv2.countNonZero(clean_mask(occ, kernel_px)) / (ppm * ppm)
+    d['rect'] = cv2.minAreaRect(np.column_stack((col, row)).astype(np.float32))
+    d['n_points'] = len(face)
+    return d
+
+
 def blocks_from_points(pts, x_range, y_range, ppm, block_l, block_w, tol,
                        min_area_m2=0.0, max_blobs=10, kernel_px=7, min_points=30,
                        top_band=0.005):
@@ -161,7 +223,6 @@ def blocks_from_points(pts, x_range, y_range, ppm, block_l, block_w, tol,
     row, col, ok = _pixels(pts[:, :2], x_range, y_range, ppm, occ.shape)
     lab = np.zeros(len(pts), np.int32)
     lab[ok] = labels[row[ok], col[ok]]
-    exp_area = block_l * block_w
     found = []
     for k in range(1, n):
         cl = pts[lab == k]
@@ -171,28 +232,16 @@ def blocks_from_points(pts, x_range, y_range, ppm, block_l, block_w, tol,
         area = len(xs) / (ppm * ppm)
         if area < min_area_m2:
             continue
-        top_z = float(np.percentile(cl[:, 2], 95))
-        face = cl[cl[:, 2] > top_z - top_band]
-        if len(face) < min_points:
-            face = cl
-        x, y = float(face[:, 0].mean()), float(face[:, 1].mean())
-        d = face[:, :2] - (x, y)
-        _evals, evecs = np.linalg.eigh(np.cov(d.T))
-        major, minor = evecs[:, 1], evecs[:, 0]
-        yaw = normalize_block_yaw(math.atan2(major[1], major[0]))
-        u, v = d @ major, d @ minor
-        # 1st-99th percentile span of a uniform spread = 98% of the true side
-        length = float(np.percentile(u, 99) - np.percentile(u, 1)) / 0.98
-        width = float(np.percentile(v, 99) - np.percentile(v, 1)) / 0.98
-        rect = cv2.minAreaRect(np.column_stack((xs, ys)).astype(np.float32))   # drawing only
-        found.append({'x': x, 'y': y, 'z': top_z, 'yaw': yaw, 'length': length,
-                      'width': width, 'area_m2': area, 'rect': rect, 'n_points': len(face)})
+        d = face_stats(cl, top_band, min_points)
+        face = d.pop('face')
+        d['area_m2'] = area
+        d['rect'] = cv2.minAreaRect(np.column_stack((xs, ys)).astype(np.float32))  # drawing
+        d['n_points'] = len(face)
+        found.append(d)
     found.sort(key=lambda d: d['area_m2'], reverse=True)
     blocks, rejected = [], []
     for d in found:
-        ok = (abs(d['area_m2'] - exp_area) <= tol * exp_area
-              and abs(d['length'] - block_l) <= tol * block_l
-              and abs(d['width'] - block_w) <= tol * block_w)
+        ok, _err = block_fit(d, block_l, block_w, tol)
         if ok and len(blocks) < max_blobs:
             blocks.append(d)
         else:

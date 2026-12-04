@@ -1,0 +1,14 @@
+# SAM2 block segmentation (SEGMENTER = 'sam2' in config.py). See README "SAM2 block segmentation".
+# Install for the python3 that runs the ROS nodes (/usr/bin/python3), so --user, not a venv:
+#   GPU (nvidia-smi works):
+#     SAM2_BUILD_CUDA=0 python3 -m pip install --user -r requirements-sam2.txt
+#   CPU only (~200 MB of torch instead of ~3 GB of CUDA wheels):
+#     SAM2_BUILD_CUDA=0 python3 -m pip install --user -r requirements-sam2.txt \
+#       --extra-index-url https://download.pytorch.org/whl/cpu
+# numpy must stay < 1.25: it shadows the system numpy, and ROS Humble's cv_bridge, scipy and
+# python3-opencv were built against numpy 1.21 (numpy 2 breaks them, >= 1.25 upsets scipy).
+numpy>=1.24.4,<1.25
+torch>=2.5.1
+torchvision>=0.20.1
+# Meta's SAM2 from GitHub. The PyPI package called "sam2" is an unrelated fork.
+SAM-2 @ git+https://github.com/facebookresearch/sam2.git
