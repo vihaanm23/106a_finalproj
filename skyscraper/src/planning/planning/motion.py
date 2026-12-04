@@ -254,9 +254,21 @@ class MotionExecutor:
         self.go_joints(best[2], 'close-up look')
         self.wrist = best[1]
 
-    def move_above(self, x, y, zw, block_yaw, label='above'):
-        """Joint-space (RRT) move to a wrist pose at travel height."""
-        ty, sol = self.solve_tool_yaw(x, y, zw, block_yaw)
+    def move_above(self, x, y, zw, block_yaw, label='above', tool_yaw=None):
+        """Joint-space (RRT) move to a wrist pose at travel height.
+
+        tool_yaw: use this grasp yaw instead of choosing one (falls back to choosing
+        if it has no IK solution).
+        """
+        sol = None
+        if tool_yaw is not None:
+            q = tool_quat(tool_yaw, self.cfg.TOOL_DOWN_QUAT)
+            sol = self.ik.compute_ik(self.current_js(), x, y, zw, *q, quiet=True)
+            if sol is not None and abs(sol[self.w3]) > self.cfg.MAX_WRIST_ROT:
+                sol = None
+            ty = tool_yaw
+        if sol is None:
+            ty, sol = self.solve_tool_yaw(x, y, zw, block_yaw)
         self.go_joints(sol, label)
         self.wrist = (x, y, zw, ty)
 
@@ -292,10 +304,21 @@ class MotionExecutor:
                                        c.GRASP_HEIGHT_FRACTION, c.TABLE_CLEARANCE)
         z_above = max(bottom_z + c.BLOCK_HEIGHT + c.PRE_GRASP_CLEARANCE + L,
                       self.travel_wrist_z(table_z))
+        # Shift toward the camera in the gripper frame: choose the grasp yaw first,
+        # then move along the horizontal wrist->camera direction for that yaw.
+        ty = None
+        shift = getattr(c, 'PICK_TOWARD_CAMERA', 0.0)
+        if shift:
+            ty, _ = self.solve_tool_yaw(x, y, z_above, block_yaw)
+            cx, cy, _ = quat_rotate(tool_quat(ty, c.TOOL_DOWN_QUAT), c.WRIST_TO_CAMERA_XYZ)
+            n = math.hypot(cx, cy)
+            if n > 1e-6:
+                x += shift * cx / n
+                y += shift * cy / n
         self.log.info(f'PICK at ({x:.3f},{y:.3f}) yaw {math.degrees(block_yaw):.0f}deg, '
                       f'fingertips z={f_grasp:.3f}')
         self.gripper(False)
-        self.move_above(x, y, z_above, block_yaw, 'above pick')
+        self.move_above(x, y, z_above, block_yaw, 'above pick', tool_yaw=ty)
         self.move_line((x, y, f_grasp + L), c.APPROACH_SPEED_SCALE, 'down pick')
         self.gripper(True)
         self.move_line((x, y, z_above), c.APPROACH_SPEED_SCALE, 'up pick')
