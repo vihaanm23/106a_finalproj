@@ -1,0 +1,12 @@
+# colcon output: each machine builds its own (skyscraper/run.sh does it)
+build/
+install/
+log/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+# tf2 view_frames output and per-run logs
+frames_*.gv
+frames_*.pdf
+skyscraper/runs/

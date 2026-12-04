@@ -6,6 +6,11 @@ stacks them on a purple-tape marker into a 3-layer tower: each layer is red, gre
 side by side, and each layer is rotated 90° from the one below. It checks each placement
 from the depth cloud, then pushes the tower over so every block stays on the table.
 
+
+**Quick start on the lab machine:** `./run.sh` (inside `skyscraper/`) pulls the latest code,
+builds, enables robot comms, launches everything and starts the run. `./run.sh dry` plans
+without moving; `./run.sh build` / `./run.sh demolish` run one phase. See the top of `run.sh`.
+
 ## Table setup
 
 1. Scatter the red, green and blue blocks **flat** (0.15 × 0.05 face up) inside the
