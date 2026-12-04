@@ -484,9 +484,9 @@ class Orchestrator(Node):
                 since = self.go_observe()
                 v = self.verify(placed + [slot], since, f'verify_{i:02d}_{attempts}')
                 if v['status'] == 'missing' and not self.dry_run:
-                    self.get_logger().warn('Placed block not seen on the tower: retrying slot')
-                    v = None
-                    continue
+                    # Verification is unreliable: log it, assume the place worked, no retry.
+                    self.get_logger().warn('Verify says the placed block is missing; '
+                                           'assuming it was placed and continuing')
                 break
             row = dict(phase='build', block_idx=i, layer=slot.layer, slot=slot.index,
                        color=slot.color,

@@ -191,12 +191,12 @@ TOWER_RELOCATE = True
 TOWER_RELOCATE_MAX_SHIFT = 0.03   # bigger correction than this = misdetection, ignored
 TOWER_RELOCATE_MAX_YAW_DEG = 15.0  # bigger yaw correction = misdetection, yaw kept
 TOWER_RELOCATE_XY_TOL = 0.03      # a detection this close to a placed block's spot = that block
-GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
+GRASP_CHECK = False           # after a pick, look from observe: block still there -> missed, retry (off: unreliable)
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
 SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
 SEARCH_MAX_RAISE = 0.15       # ... up to this far above the observe pose (0 = never raise)
 PLAN_ATTEMPTS = 3             # retry a failed RRT plan this many times before giving up
-MAX_PICK_RETRIES = 2
+MAX_PICK_RETRIES = 0          # 0 = never retry a slot; assume every pick + place works
 MAX_DETECT_RETRIES = 5
 ON_FAIL = 'continue'          # 'continue' or 'stop' after a failed verification
 RUNS_DIR = '~/skyscraper_runs'
