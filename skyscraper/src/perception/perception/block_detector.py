@@ -1,11 +1,11 @@
-"""Color block detector: top-down RGB image -> per-color HSV masks -> contours -> minAreaRect.
+"""Color block detector, lab5 style: HSV-mask the point cloud, then take the mean.
 
-The colored RealSense cloud is transformed to base_link (camera TF) and drawn from
-above as an RGB image. For each block color (BLOCK_COLORS, ranges <COLOR>_HSV) we
-threshold HSV, clean with morphology, keep the largest contours whose area and
-sides match a BLOCK_LENGTH x BLOCK_WIDTH footprint, and take centroid + long-axis
-yaw from cv2.minAreaRect. The z of each block comes from the depth points at the
-centroid (block top); table z is the median of the workspace points.
+The colored RealSense cloud is transformed to base_link (camera TF). Every point's
+color is converted to HSV (as in lab5's point_colors_hsv). For each block color
+(BLOCK_COLORS, ranges <COLOR>_HSV) the points in that range AND above the table are
+kept, split into separate blocks, and each block's center is the MEAN of its top-face
+points; yaw is the principal axis of those points (block_geometry.blocks_from_points).
+z = block top (95th percentile); table z is the median of the workspace points.
 
 Publishes
   /block_poses/<color> geometry_msgs/PoseArray (base_link), one topic per color label
@@ -19,8 +19,6 @@ Publishes
 import math
 import time
 
-import cv2
-import numpy as np
 import rclpy
 import tf2_ros
 from cv_bridge import CvBridge
@@ -40,6 +38,7 @@ PARAMS = [
     'BASE_FRAME', 'POINTCLOUD_TOPIC', 'TABLE_Z', 'WORKSPACE_X', 'WORKSPACE_Y',
     'BLOCK_LENGTH', 'BLOCK_WIDTH', 'BLOCK_HEIGHT', 'BLOCK_AREA_TOL', 'MIN_BLOB_AREA',
     'MAX_BLOBS_PER_COLOR', 'TOPDOWN_PX_PER_M', 'MORPH_KERNEL_PX', 'PROCESS_PERIOD_SEC',
+    'TOP_FACE_BAND',
 ] + COLOR_PARAMS
 MARKER_RGB = {'red': (0.9, 0.1, 0.1), 'green': (0.1, 0.8, 0.1), 'blue': (0.1, 0.2, 0.9)}
 
@@ -81,19 +80,16 @@ class BlockDetector(Node):
         table_z = c.TABLE_Z if c.TABLE_Z is not None else bg.estimate_table_z(p[:, 2])
 
         ppm = float(c.TOPDOWN_PX_PER_M)
-        top_rgb = bg.make_topdown_rgb(p, rgb, c.WORKSPACE_X, c.WORKSPACE_Y, ppm)
-        hsv = cv2.cvtColor(top_rgb, cv2.COLOR_RGB2HSV)
+        hsv = cu.rgb_to_hsv(rgb)                          # per-point HSV (lab5)
+        above = p[:, 2] > table_z + 0.5 * c.BLOCK_HEIGHT  # block tops, not the table
         detections = {}
         for color in self.colors:
-            mask = bg.color_mask(hsv, getattr(c, f'{color.upper()}_HSV'), int(c.MORPH_KERNEL_PX))
-            blocks, rejected = bg.find_blobs(mask, c.WORKSPACE_X, c.WORKSPACE_Y, ppm,
-                                             c.BLOCK_LENGTH, c.BLOCK_WIDTH, c.BLOCK_AREA_TOL,
-                                             c.MIN_BLOB_AREA, int(c.MAX_BLOBS_PER_COLOR))
-            for b in blocks:     # block top z from the depth points at the centroid
-                near = np.hypot(p[:, 0] - b['x'], p[:, 1] - b['y']) < c.BLOCK_WIDTH / 4
-                b['z'] = float(np.median(p[near, 2])) if near.any() \
-                    else table_z + c.BLOCK_HEIGHT
-            detections[color] = (blocks, rejected)
+            mask = cu.hsv_mask_ranges(hsv, getattr(c, f'{color.upper()}_HSV')) & above
+            detections[color] = bg.blocks_from_points(
+                p[mask], c.WORKSPACE_X, c.WORKSPACE_Y, ppm, c.BLOCK_LENGTH, c.BLOCK_WIDTH,
+                c.BLOCK_AREA_TOL, c.MIN_BLOB_AREA, int(c.MAX_BLOBS_PER_COLOR),
+                int(c.MORPH_KERNEL_PX), top_band=c.TOP_FACE_BAND)
+        top_rgb = bg.make_topdown_rgb(p, rgb, c.WORKSPACE_X, c.WORKSPACE_Y, ppm)   # debug view
 
         self.publish(msg.header.stamp, detections, table_z, c)
         img = bg.draw_debug(top_rgb, detections, c.WORKSPACE_X, c.WORKSPACE_Y, ppm)

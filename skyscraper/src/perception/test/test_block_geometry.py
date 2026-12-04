@@ -149,3 +149,38 @@ def test_cluster_detections_median_and_dropout():
     assert a[0] == pytest.approx(0.1, abs=0.002) and abs(a[3]) < 0.03
     b = max(out, key=lambda c: c[0])
     assert yaw_diff(b[3], 1.5, math.pi) < 1e-6        # axial mean keeps 1.5 rad
+
+
+def block_points(x, y, yaw, top=0.03, step=0.003, sides=True, rng=None):
+    """Points of one block's top face (plus its long sides, as the camera sees them)."""
+    u, v = np.meshgrid(np.arange(-L / 2, L / 2, step), np.arange(-W / 2, W / 2, step))
+    uv = [np.column_stack((u.ravel(), v.ravel(), np.full(u.size, top)))]
+    if sides:     # one long side visible from an angle: should not shift the center
+        su, sz = np.meshgrid(np.arange(-L / 2, L / 2, step), np.arange(top / 2, top - 0.008, step))
+        uv.append(np.column_stack((su.ravel(), np.full(su.size, W / 2), sz.ravel())))
+    q = np.vstack(uv)
+    if rng is not None:
+        q = q + rng.normal(0, 0.001, q.shape)
+    c, s = math.cos(yaw), math.sin(yaw)
+    return np.column_stack((x + c * q[:, 0] - s * q[:, 1], y + s * q[:, 0] + c * q[:, 1], q[:, 2]))
+
+
+@pytest.mark.parametrize('yaw', [0.0, 0.4, -1.0, math.pi / 2])
+def test_blocks_from_points_mean_center_and_yaw(yaw):
+    rng = np.random.default_rng(1)
+    pts = np.vstack((block_points(-0.15, 0.45, yaw, rng=rng), block_points(0.2, 0.6, 0.3, rng=rng)))
+    blocks, rejected = bg.blocks_from_points(pts, XR, YR, PPM, L, W, TOL, MIN_AREA)
+    assert len(blocks) == 2 and not rejected
+    b = min(blocks, key=lambda d: d['x'])
+    assert b['x'] == pytest.approx(-0.15, abs=0.002) and b['y'] == pytest.approx(0.45, abs=0.002)
+    assert yaw_diff(b['yaw'], normalize_block_yaw(yaw)) < math.radians(2)
+    assert b['z'] == pytest.approx(0.03, abs=0.003)
+    assert b['length'] == pytest.approx(L, abs=0.01) and b['width'] == pytest.approx(W, abs=0.01)
+
+
+def test_blocks_from_points_rejects_touching_and_too_few():
+    pts = np.vstack((block_points(0.0, 0.5, 0.0, sides=False),
+                     block_points(0.0, 0.5 + W, 0.0, sides=False)))
+    blocks, rejected = bg.blocks_from_points(pts, XR, YR, PPM, L, W, TOL, MIN_AREA)
+    assert blocks == [] and len(rejected) == 1
+    assert bg.blocks_from_points(pts[:10], XR, YR, PPM, L, W, TOL, MIN_AREA) == ([], [])

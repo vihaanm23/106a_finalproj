@@ -68,6 +68,9 @@ MIN_BLOB_AREA = 0.0002         # [m^2] color blobs smaller than this are ignored
 MAX_BLOBS_PER_COLOR = 10      # keep at most this many (largest) valid blobs per color
 TOPDOWN_PX_PER_M = 1000       # 1 px = 1 mm in the top-down image
 MORPH_KERNEL_PX = 7           # closing kernel that fills holes between cloud points
+# Block center = mean of the block's top-face points: those within this of its top z.
+# Keeps the colored sides out of the mean. Raise if blocks are missed (noisy depth).
+TOP_FACE_BAND = 0.005
 # Snapshot consolidation (lab8 style): median over several frames
 SNAPSHOT_FRAMES = 6
 CLUSTER_RADIUS = 0.02         # detections closer than this are the same block

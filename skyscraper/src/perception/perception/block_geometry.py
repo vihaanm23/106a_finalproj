@@ -138,6 +138,68 @@ def find_blobs(mask, x_range, y_range, ppm, block_l, block_w, tol,
     return blocks, rejected
 
 
+def blocks_from_points(pts, x_range, y_range, ppm, block_l, block_w, tol,
+                       min_area_m2=0.0, max_blobs=10, kernel_px=7, min_points=30,
+                       top_band=0.005):
+    """Lab5 style: block poses from the HSV-masked point cloud of ONE color.
+
+    pts: base_link points whose color is in the HSV range and that are above the table.
+    The points are split into separate blocks (connected regions seen from above). For
+    each block:
+      top z    = 95th percentile of its z (as in lab5)
+      x, y     = MEAN of its top-face points (z within top_band of the top), so the
+                 colored sides seen at an angle don't pull the center sideways
+      yaw      = principal axis (PCA) of those top-face points = the long side
+      length/width = spread of the points along / across that axis
+    Returns (blocks, rejected) like find_blobs; each dict also has 'z' (block top) and
+    'n_points'.
+    """
+    if len(pts) < min_points:
+        return [], []
+    occ = make_topdown(pts[:, :2], x_range, y_range, ppm, kernel_px)
+    n, labels = cv2.connectedComponents(occ)
+    row, col, ok = _pixels(pts[:, :2], x_range, y_range, ppm, occ.shape)
+    lab = np.zeros(len(pts), np.int32)
+    lab[ok] = labels[row[ok], col[ok]]
+    exp_area = block_l * block_w
+    found = []
+    for k in range(1, n):
+        cl = pts[lab == k]
+        if len(cl) < min_points:
+            continue
+        ys, xs = np.nonzero(labels == k)
+        area = len(xs) / (ppm * ppm)
+        if area < min_area_m2:
+            continue
+        top_z = float(np.percentile(cl[:, 2], 95))
+        face = cl[cl[:, 2] > top_z - top_band]
+        if len(face) < min_points:
+            face = cl
+        x, y = float(face[:, 0].mean()), float(face[:, 1].mean())
+        d = face[:, :2] - (x, y)
+        _evals, evecs = np.linalg.eigh(np.cov(d.T))
+        major, minor = evecs[:, 1], evecs[:, 0]
+        yaw = normalize_block_yaw(math.atan2(major[1], major[0]))
+        u, v = d @ major, d @ minor
+        # 1st-99th percentile span of a uniform spread = 98% of the true side
+        length = float(np.percentile(u, 99) - np.percentile(u, 1)) / 0.98
+        width = float(np.percentile(v, 99) - np.percentile(v, 1)) / 0.98
+        rect = cv2.minAreaRect(np.column_stack((xs, ys)).astype(np.float32))   # drawing only
+        found.append({'x': x, 'y': y, 'z': top_z, 'yaw': yaw, 'length': length,
+                      'width': width, 'area_m2': area, 'rect': rect, 'n_points': len(face)})
+    found.sort(key=lambda d: d['area_m2'], reverse=True)
+    blocks, rejected = [], []
+    for d in found:
+        ok = (abs(d['area_m2'] - exp_area) <= tol * exp_area
+              and abs(d['length'] - block_l) <= tol * block_l
+              and abs(d['width'] - block_w) <= tol * block_w)
+        if ok and len(blocks) < max_blobs:
+            blocks.append(d)
+        else:
+            rejected.append(d)
+    return blocks, rejected
+
+
 def draw_debug(rgb_img, detections, x_range, y_range, ppm, extra_circles=()):
     """BGR debug image: top-down colors, accepted blobs boxed in their color, rejected in white.
 
