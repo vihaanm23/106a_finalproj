@@ -124,7 +124,7 @@ OBSERVE_JOINTS = None
 #   GRIPPER_LENGTH = (z of `ros2 run tf2_ros tf2_echo base_link wrist_3_link`)
 #                    - (z of `ros2 topic echo --once /table_z`)
 GRIPPER_LENGTH = 0.163
-GRIPPER_OPEN_WIDTH = 0.0525   # measured inside finger gap when open; must exceed BLOCK_WIDTH
+GRIPPER_OPEN_WIDTH = 0.0325   # measured inside finger gap when open; must exceed BLOCK_WIDTH
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
 # Tool yaw = block yaw + this, so fingers close across the block's short side.
@@ -136,10 +136,10 @@ GRIPPER_SETTLE_SEC = 1.0
 ASSUME_GRIPPER_OPEN_AT_START = True
 
 # ---- Speeds / clearances
-MOVE_SPEED_SCALE = 0.8      # MoveIt velocity/accel scaling for big moves
-APPROACH_SPEED_SCALE = 0.5   # vertical approach / retreat
-PLACE_SPEED_SCALE = 0.3     # final few cm of a placement
-MAX_CART_SPEED = 0.4       # m/s at speed scale 1.0 for the straight-line moves
+MOVE_SPEED_SCALE = 1.6     # MoveIt velocity/accel scaling for big moves
+APPROACH_SPEED_SCALE = 1.5   # vertical approach / retreat
+PLACE_SPEED_SCALE = 0.2     # final few cm of a placement
+MAX_CART_SPEED = 1.2       # m/s at speed scale 1.0 for the straight-line moves
 CART_STEP = 0.01              # IK waypoint spacing for straight-line moves
 MAX_JOINT_STEP = 0.35         # max joint change between two straight-line waypoints [rad]
 PRE_GRASP_CLEARANCE = 0.06    # fingertips above block top before descending
