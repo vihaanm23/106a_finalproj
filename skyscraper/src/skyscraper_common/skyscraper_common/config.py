@@ -120,9 +120,10 @@ ASSUME_GRIPPER_OPEN_AT_START = True
 
 # ---- Speeds / clearances
 MOVE_SPEED_SCALE = 0.8      # MoveIt velocity/accel scaling for big moves
-APPROACH_SPEED_SCALE = 0.5   # vertical approach / retreat
-PLACE_SPEED_SCALE = 0.3     # final few cm of a placement
-MAX_CART_SPEED = 0.4       # m/s at speed scale 1.0 for the straight-line moves
+# Straight-line moves near blocks stay slow: fast descents land less accurately.
+APPROACH_SPEED_SCALE = 0.25   # vertical approach / retreat
+PLACE_SPEED_SCALE = 0.12      # final few cm of a placement
+MAX_CART_SPEED = 0.25         # m/s at speed scale 1.0 for the straight-line moves
 CART_STEP = 0.01              # IK waypoint spacing for straight-line moves
 MAX_JOINT_STEP = 0.35         # max joint change between two straight-line waypoints [rad]
 PRE_GRASP_CLEARANCE = 0.06    # fingertips above block top before descending
