@@ -75,7 +75,7 @@ Everything marked `TODO(team)` needs a value measured on our hardware:
 | Build plan | `BLOCK_PLAN`, `NUM_LAYERS`, `PLACE_ORDER` | `['red', 'green', 'blue']` = slot 0, 1, 2 of every layer. Placed middle-first (`[1, 0, 2]`) |
 | Gripper | `GRIPPER_LENGTH`, `GRIPPER_OPEN_WIDTH`, `FINGER_THICKNESS` | ruler: wrist_3 flange to fingertip; finger gap when open; one finger's thickness |
 | Observe pose | `OBSERVE_JOINTS` | free-drive so the camera looks straight down at the table, `ros2 topic echo /joint_states --once`, paste 6 values in `JOINT_NAMES` order. `None` = the pose at orchestrator startup (lab5 behaviour) |
-| Camera mount | `WRIST_TO_CAMERA_XYZ/RPY` | lab5 values by default; fix with `verify_calibration` |
+| Camera mount | `WRIST_TO_CAMERA_XYZ/RPY_DEG` | lab5 values by default; fix with `verify_calibration` |
 | Block colors | `RED_HSV`, `GREEN_HSV`, `BLUE_HSV` | `ros2 run perception hsv_tuner --ros-args -p color:=green`, press `p`. Red has two hue ranges (wraps around 0): tune the second with `-p range_index:=1` |
 | Tape color | `TAPE_COLOR` (`'purple'`), `PURPLE_HSV` | `ros2 run perception hsv_tuner` (tunes `TAPE_COLOR`), press `p`. Keep its hue range clear of blue (≤ 130) and red (≥ 170) |
 | Blob filter | `MIN_BLOB_AREA`, `BLOCK_AREA_TOL`, `MAX_BLOBS_PER_COLOR` | smaller blobs are ignored; a valid block has area and sides within ±40% of 0.15 × 0.05 |

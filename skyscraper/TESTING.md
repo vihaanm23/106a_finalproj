@@ -147,7 +147,7 @@ Pass:
 - In RViz (frame `base_link`) the table looks flat and horizontal.
 - `point.z` is the table height in base_link. Lab5 setups were about −0.18.
 - A tilted table in RViz means the observe pose isn't looking straight down, or
-  `WRIST_TO_CAMERA_RPY` is off.
+  `WRIST_TO_CAMERA_RPY_DEG` is off.
 
 ### 5b. Block detection
 

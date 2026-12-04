@@ -26,17 +26,20 @@ BLOCK_HEIGHT = 0.014
 # Clearance between side-by-side blocks in a layer. The gripper fingers have to fit
 # (and open) in this gap when placing side blocks; the orchestrator prints the
 # finger-clearance numbers (GRIPPER_OPEN_WIDTH, FINGER_THICKNESS) at startup.
-BLOCK_GAP = 0.02
+# 2x2 tower: the gap is about one block width, so a finger fits in it with room to
+# spare (needs (GRIPPER_OPEN_WIDTH - BLOCK_WIDTH)/2 + FINGER_THICKNESS + 2 mm = 23.75 mm),
+# and each upper block still rests on both blocks below (center 25 mm out, support 37.5 mm).
+BLOCK_GAP = 0.025
 
-# ---- Tower
-NUM_LAYERS = 3
-BLOCKS_PER_LAYER = 3
+# ---- Tower: 2 layers of 2 blocks, layers crossed at 90 deg
+NUM_LAYERS = 2
+BLOCKS_PER_LAYER = 2
 TOWER_BASE_XY = None          # (x, y) in base_link, or None to use the tape centroid
 TOWER_YAW_RAD = 0.0           # 0 = layer-0 blocks run along base_link x
-PLACE_ORDER = [1, 0, 2]       # slot order within a layer (middle first)
-# Color of each slot across a layer (slot 0, 1, 2), same for every layer: R G B.
+PLACE_ORDER = [0, 1]          # slot order within a layer
+# Color of each slot across a layer (slot 0, 1), same for every layer: needs 2 red + 2 blue.
 # Slot 0 is on the -y side of even layers (tower frame) and the +x side of odd layers.
-BLOCK_PLAN = ['red', 'green', 'blue']
+BLOCK_PLAN = ['red', 'blue']
 
 # ---- Colors: HSV ranges, OpenCV units (H 0..179, S/V 0..255)
 # Each <COLOR>_HSV is a flat list of ranges, 4 numbers per range:
@@ -88,8 +91,17 @@ VERIFY_FRAMES = 5
 BASE_FRAME = 'base_link'
 WRIST_FRAME = 'wrist_3_link'
 CAMERA_FRAME = 'camera_depth_optical_frame'
-WRIST_TO_CAMERA_XYZ = (-0.025, 0.13, 0.0)   # from lab5, TODO(team) re-measure
-WRIST_TO_CAMERA_RPY = (0.0, 0.0, 0.0)
+# Camera mount = static TF wrist_3_link -> camera_depth_optical_frame. These are the
+# camera-offset knobs. Change them live (no rebuild; perception uses them at once):
+#   ros2 param set /tf_node xyz "[-0.025, 0.13, 0.0]"
+#   ros2 param set /tf_node rpy_deg "[0.0, 0.0, 0.0]"
+# then copy the values that work back here.
+#   xyz: camera position in wrist_3_link [m] (lab5 values). A wrong xyz moves EVERY block
+#        by the same amount, wherever it is in the image.
+#   rpy_deg: camera tilt [deg], roll/pitch/yaw about wrist_3_link x/y/z. A wrong tilt gives
+#        an error that GROWS the farther a block is from straight under the camera.
+WRIST_TO_CAMERA_XYZ = (-0.025, 0.13, 0.0)
+WRIST_TO_CAMERA_RPY_DEG = (0.0, 0.0, 0.0)
 POINTCLOUD_TOPIC = '/camera/camera/depth/color/points'
 COLOR_IMAGE_TOPIC = '/camera/camera/color/image_raw'
 # USE_ARUCO_CHECK = False   # stub only: AR-tag calibration check is not implemented;
@@ -107,7 +119,7 @@ OBSERVE_JOINTS = None
 #   GRIPPER_LENGTH = (z of `ros2 run tf2_ros tf2_echo base_link wrist_3_link`)
 #                    - (z of `ros2 topic echo --once /table_z`)
 GRIPPER_LENGTH = 0.163
-GRIPPER_OPEN_WIDTH = 0.07     # finger gap when open; must exceed BLOCK_WIDTH, TODO(team) measure
+GRIPPER_OPEN_WIDTH = 0.0525   # measured inside finger gap when open; must exceed BLOCK_WIDTH
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
 # Tool yaw = block yaw + this, so fingers close across the block's short side.
@@ -159,6 +171,10 @@ DEMOLITION_RADIUS = 0.30
 
 # ---- Orchestrator
 # Pick retries: each retry goes back to observe, re-detects and re-plans from scratch.
+# Close-up look: before each pick, move the camera straight over the block and re-measure it.
+CLOSEUP_LOOK = True
+CLOSEUP_CAMERA_HEIGHT = 0.30  # camera this far above the table (RealSense min range ~0.2 m)
+CLOSEUP_MAX_SHIFT = 0.04      # close-up result farther than this from the far look = other block
 GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
 SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
