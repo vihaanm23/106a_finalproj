@@ -68,7 +68,7 @@ MIN_BLOB_AREA = 0.0002         # [m^2] color blobs smaller than this are ignored
 MAX_BLOBS_PER_COLOR = 10      # keep at most this many (largest) valid blobs per color
 TOPDOWN_PX_PER_M = 1000       # 1 px = 1 mm in the top-down image
 MORPH_KERNEL_PX = 7           # closing kernel that fills holes between cloud points
-# Block center/yaw from the block's depth shape (color only picks WHICH block). Fixes the
+# Block center/yaw from the block's depth shape (color only picks WHICH block). F
 # few-mm shift between RealSense color and depth. Falls back to color when blocks touch.
 DEPTH_REFINE = True
 # Snapshot consolidation (lab8 style): median over several frames
@@ -107,7 +107,7 @@ OBSERVE_JOINTS = None
 #   GRIPPER_LENGTH = (z of `ros2 run tf2_ros tf2_echo base_link wrist_3_link`)
 #                    - (z of `ros2 topic echo --once /table_z`)
 GRIPPER_LENGTH = 0.14
-GRIPPER_OPEN_WIDTH = 0.0525   # measured inside finger gap when open; must exceed BLOCK_WIDTH
+GRIPPER_OPEN_WIDTH = 0.07     # finger gap when open; must exceed BLOCK_WIDTH, TODO(team) measure
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
 # Tool yaw = block yaw + this, so fingers close across the block's short side.
@@ -119,10 +119,10 @@ GRIPPER_SETTLE_SEC = 1.0
 ASSUME_GRIPPER_OPEN_AT_START = True
 
 # ---- Speeds / clearances
-MOVE_SPEED_SCALE = 0.4       # MoveIt velocity/accel scaling for big moves
-APPROACH_SPEED_SCALE = 0.25   # vertical approach / retreat
-PLACE_SPEED_SCALE = 0.12      # final few cm of a placement
-MAX_CART_SPEED = 0.25         # m/s at speed scale 1.0 for the straight-line moves
+MOVE_SPEED_SCALE = 0.8      # MoveIt velocity/accel scaling for big moves
+APPROACH_SPEED_SCALE = 0.5   # vertical approach / retreat
+PLACE_SPEED_SCALE = 0.3     # final few cm of a placement
+MAX_CART_SPEED = 0.4       # m/s at speed scale 1.0 for the straight-line moves
 CART_STEP = 0.01              # IK waypoint spacing for straight-line moves
 MAX_JOINT_STEP = 0.35         # max joint change between two straight-line waypoints [rad]
 PRE_GRASP_CLEARANCE = 0.06    # fingertips above block top before descending
@@ -159,10 +159,6 @@ DEMOLITION_RADIUS = 0.30
 
 # ---- Orchestrator
 # Pick retries: each retry goes back to observe, re-detects and re-plans from scratch.
-# Close-up look: before each pick, move the camera straight over the block and re-measure it.
-CLOSEUP_LOOK = True
-CLOSEUP_CAMERA_HEIGHT = 0.30  # camera this far above the table (RealSense min range ~0.2 m)
-CLOSEUP_MAX_SHIFT = 0.04      # close-up result farther than this from the far look = other block
 GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
 SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
