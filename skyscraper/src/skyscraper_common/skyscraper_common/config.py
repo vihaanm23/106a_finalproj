@@ -136,8 +136,8 @@ GRIPPER_SETTLE_SEC = 1.0
 ASSUME_GRIPPER_OPEN_AT_START = True
 
 # ---- Speeds / clearances
-MOVE_SPEED_SCALE = 3     # MoveIt velocity/accel scaling for big moves
-APPROACH_SPEED_SCALE = 3   # vertical approach / retreat
+MOVE_SPEED_SCALE = 1.6   # MoveIt velocity/accel scaling for big moves
+APPROACH_SPEED_SCALE = 1.5   # vertical approach / retreat
 PLACE_SPEED_SCALE = 0.2     # final few cm of a placement
 MAX_CART_SPEED = 1.2       # m/s at speed scale 1.0 for the straight-line moves
 CART_STEP = 0.01              # IK waypoint spacing for straight-line moves
@@ -152,7 +152,7 @@ PICK_XY_OFFSET = (0.0, 0.0)   # base_link x, y added to every pick: fixes a cons
 # Shift every pick this far [m] horizontally TOWARD the camera (gripper frame, so it follows
 # the wrist yaw). Positive = grasp closer to the camera side. Measured: grasps landed ~1 cm
 # too far from the camera.
-PICK_TOWARD_CAMERA = 0.01
+PICK_TOWARD_CAMERA = 0.005
 PLACE_XY_OFFSET = (0.0, 0.0)  # systematic placement correction, from testing
 SETTLE_SEC = 1.0              # wait after reaching observe before trusting perception
 PLANNING_TIME = 5.0
