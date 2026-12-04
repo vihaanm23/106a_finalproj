@@ -23,6 +23,8 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+from skyscraper_common import config
+
 
 def generate_launch_description():
     mode = LaunchConfiguration('mode')
@@ -30,6 +32,7 @@ def generate_launch_description():
     auto_start = LaunchConfiguration('auto_start')
     launch_rviz = LaunchConfiguration('launch_rviz')
     use_camera = LaunchConfiguration('use_camera')
+    segmenter = LaunchConfiguration('segmenter')
 
     args = [
         DeclareLaunchArgument('mode', default_value='both', description='build | demolish | both'),
@@ -40,6 +43,8 @@ def generate_launch_description():
         DeclareLaunchArgument('launch_rviz', default_value='true'),
         DeclareLaunchArgument('use_camera', default_value='true',
                               description='set false if the RealSense is already running'),
+        DeclareLaunchArgument('segmenter', default_value=config.SEGMENTER,
+                              description='block segmentation: sam2 | hsv'),
     ]
 
     realsense = IncludeLaunchDescription(
@@ -53,8 +58,11 @@ def generate_launch_description():
     )
 
     perception_nodes = [
+        Node(package='perception', executable='block_detector', name='block_detector',
+             output='screen', parameters=[{'segmenter': segmenter}]),
+    ] + [
         Node(package='perception', executable=name, name=name, output='screen')
-        for name in ('block_detector', 'tape_detector', 'tower_state')
+        for name in ('tape_detector', 'tower_state')
     ]
 
     tf_node = Node(package='planning', executable='tf', name='tf_node', output='screen')

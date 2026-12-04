@@ -57,6 +57,21 @@ BLUE_HSV = [100, 130, 120, 50]
 # Purple sits between blue (H <= 130) and red's upper range (H >= 170): keep the gaps.
 PURPLE_HSV = [109, 152, 23, 62]
 
+# ---- Block segmentation (block_detector). Chosen at startup: launch arg segmenter:=sam2|hsv
+# 'sam2': the HSV ranges above only place a prompt point on each colored blob; SAM2 segments
+#         the whole block in the color image, and the block is the depth points inside that
+#         mask. Needs torch + sam2 + a checkpoint: README "SAM2 block segmentation".
+# 'hsv':  the original per-point HSV mask of the colored cloud (no ML).
+SEGMENTER = 'sam2'
+SAM2_CHECKPOINT = '~/sam2_checkpoints/sam2.1_hiera_tiny.pt'
+SAM2_MODEL_CFG = 'configs/sam2.1/sam2.1_hiera_t.yaml'  # must match the checkpoint (t/s/b+/l)
+SAM2_DEVICE = 'auto'          # 'auto' = cuda if available, else cpu
+SAM2_IMAGE_WIDTH = 960        # color image scaled to this width for SAM2 (0 = full size)
+SAM2_MIN_SEED_PX = 80         # colored blobs smaller than this (px, scaled image) get no prompt
+SAM2_SYNC_SLOP_SEC = 0.05     # max stamp difference when pairing a cloud with a color image
+COLOR_INFO_TOPIC = '/camera/camera/color/camera_info'
+DEPTH_BODY_FRAME = 'camera_depth_frame'   # RealSense driver frame, for the depth->color TF
+
 # ---- Colored tape (tower base marker)
 # The tape uses <TAPE_COLOR>_HSV above; it must not be one of the block colors.
 # Tip: lay the tape as a square OUTLINE slightly larger than the tower footprint
@@ -83,7 +98,7 @@ TOP_FACE_BAND = 0.005
 SNAPSHOT_FRAMES = 6
 CLUSTER_RADIUS = 0.02         # detections closer than this are the same block
 MIN_CLUSTER_FRACTION = 0.5    # keep blocks seen in >= this fraction of frames
-DETECT_TIMEOUT_SEC = 8.0
+DETECT_TIMEOUT_SEC = 15.0     # SAM2 on a CPU gives ~1 frame/s; GPU or hsv: 8 s is plenty
 PROCESS_PERIOD_SEC = 0.1      # perception nodes skip clouds that arrive faster
 
 # ---- Tower state estimation

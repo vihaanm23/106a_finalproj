@@ -27,6 +27,11 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
+**SAM2 (once per machine).** Run the install, `wget` and checks in the README section
+"SAM2 block segmentation". Pass: the `python3 -c "import torch, sam2, cv_bridge ..."` line
+prints `ok`, and the real-model test passes. If this machine can't run SAM2, add
+`segmenter:=hsv` to every `skyscraper_bringup.launch.py` command below.
+
 **Package-name clash check.** Lab5 also has packages called `perception` and `planning`.
 Both of these must print paths inside `.../skyscraper/install/`:
 
@@ -45,10 +50,11 @@ source only the skyscraper `install/setup.bash`, or remove the lab5 line from `.
 ```bash
 cd ~/ros_workspaces/skyscraper/src
 PYTHONPATH=skyscraper_common:perception:planning python3 -m pytest -q \
-  perception/test/test_block_geometry.py planning/test/test_tower_planner.py
+  perception/test/test_block_geometry.py planning/test/test_tower_planner.py \
+  perception/test/test_sam2_segmenter.py
 ```
 
-Pass: `41 passed`.
+Pass: no failures. The real-SAM2 test is skipped unless `SAM2_TEST_CHECKPOINT` is set.
 
 ## Phase 1: Before powering anything, measure and edit `config.py`
 
@@ -166,6 +172,21 @@ Pass:
   (35 = yaw in degrees).
 - Rotating a block changes that number by the same amount.
 - Blobs in a thin white box are rejected: wrong size, or two same-color blocks touching.
+
+SAM2 masks (default segmenter), Terminal D:
+```bash
+ros2 run rqt_image_view rqt_image_view /block_sam_debug_image
+```
+
+Pass:
+- Every block is outlined in its color around the **whole** top face, including any part
+  the tape doesn't cover, with a filled dot on the tape.
+- The `block_detector` log printed a `camera_color_optical_frame <- camera_depth_optical_frame: t = [...]`
+  line once, with a few cm or less of offset.
+- A hollow white dot means SAM2 found nothing block-sized there.
+- A block with no dot means its tape is outside the HSV range: tune it below. With SAM2 the
+  range only has to catch part of the tape, so err on the wide side, but don't let it catch
+  the table.
 
 If a color is missing or noisy, tune it (keep the bringup running). Terminal D:
 ```bash

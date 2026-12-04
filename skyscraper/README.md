@@ -1,7 +1,9 @@
 # Skyscraper: UR7e + RealSense color-block tower builder and demolisher
 
 EECS C106A final project. A wrist-mounted RealSense finds red, green and blue blocks
-(0.15 × 0.05 × 0.03 m) lying on the table by color (HSV thresholds, no ML). The UR7e
+(0.15 × 0.05 × 0.03 m) lying on the table: the tape color says where a block is and which
+one, and SAM2 segments the whole block so its center is exact (or HSV thresholds alone with
+`segmenter:=hsv`). The UR7e
 stacks them on a purple-tape marker into a 3-layer tower: each layer is red, green, blue
 side by side, and each layer is rotated 90° from the one below. It checks each placement
 from the depth cloud, then pushes the tower over so every block stays on the table.
@@ -33,6 +35,7 @@ Data flow:
 
 ```
 RealSense cloud ──► block_detector ──► /block_poses/{red,green,blue}, /table_z, /block_debug_image
+  + color image ─┘  (SAM2)          └─► /block_sam_debug_image (SAM2 masks on the color image)
                ├──► tape_detector  ──► /tape_pose
                └──► tower_state    ──► /tower_state  (uses /skyscraper/tower_center)
 orchestrator ── snapshot + median ──► tower_planner (slots, order) ──► motion (IK, RRT, straight lines,
@@ -59,6 +62,41 @@ cd src && PYTHONPATH=skyscraper_common:perception:planning python3 -m pytest \
   perception/test/test_block_geometry.py planning/test/test_tower_planner.py
 # or: colcon test --packages-select perception planning && colcon test-result --verbose
 ```
+
+## SAM2 block segmentation
+
+`block_detector` uses SAM2 by default (`SEGMENTER = 'sam2'` in `config.py`). Nothing is
+trained or labelled: the HSV ranges only put one prompt point on each colored blob, SAM2
+draws that block's outline in the color image, and the depth points inside the outline give
+the center and yaw. So the HSV ranges only need to catch *part* of each block's tape.
+
+One-time install on the lab machine, inside the distrobox (`--user`, so the `/usr/bin/python3`
+that runs ROS nodes sees it; a venv would not be used by `ros2 run`):
+
+```bash
+cd ~/ros_workspaces/skyscraper
+nvidia-smi        # works -> GPU: drop the --extra-index-url line below
+SAM2_BUILD_CUDA=0 python3 -m pip install --user -r requirements-sam2.txt \
+  --extra-index-url https://download.pytorch.org/whl/cpu
+mkdir -p ~/sam2_checkpoints && wget -P ~/sam2_checkpoints \
+  https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt
+python3 -c "import torch, sam2, cv_bridge, cv2, scipy, numpy; print('ok', torch.__version__, 'cuda', torch.cuda.is_available(), 'numpy', numpy.__version__)"
+cd src && SAM2_TEST_CHECKPOINT=~/sam2_checkpoints/sam2.1_hiera_tiny.pt PYTHONPATH=skyscraper_common:perception:planning \
+  python3 -m pytest -q perception/test/test_sam2_segmenter.py     # real model on a synthetic scene
+```
+
+Then build and launch as usual. `ros2 launch planning skyscraper_bringup.launch.py segmenter:=hsv`
+switches back to plain HSV without editing anything. The segmenter is picked when
+`block_detector` starts. All `SAM2_*` values are in `config.py`. A bigger model is
+`sam2.1_hiera_small.pt` with `SAM2_MODEL_CFG = 'configs/sam2.1/sam2.1_hiera_s.yaml'`.
+
+See the masks: `ros2 run rqt_image_view rqt_image_view /block_sam_debug_image`. Each found block
+is outlined in its color and labelled like `/block_debug_image` (`G0`, `R1`, ...), with a dot
+on its prompt point. A hollow white dot is a colored blob where SAM2 found nothing
+block-sized. A block with no dot at all got no prompt: widen its HSV range with `hsv_tuner`.
+Speed: roughly 0.5–1 s per frame on a CPU (the log prints `SAM2: n prompts in x s`), much
+faster on a GPU. `DETECT_TIMEOUT_SEC` is 15 s so the orchestrator still gets its
+`SNAPSHOT_FRAMES` on a CPU. If snapshots are slow, set `SNAPSHOT_FRAMES = 3`.
 
 With `--symlink-install`, edits to `config.py` take effect on the next node restart without
 rebuilding. Most values can also be changed live, e.g.
@@ -153,7 +191,18 @@ block's own error.
   and the robot's forward kinematics through TF. The cloud is transformed into `base_link` at
   the cloud's timestamp. Taking every image from the same observe pose makes errors repeatable,
   so `PLACE_XY_OFFSET` can correct them.
-- **Block detection (color only):** the colored point cloud is transformed into `base_link`
+- **Block detection with SAM2 (default):** each point cloud is paired with the color image
+  taken at the same time. In the color image, pixels in a color's HSV range *and* under a cloud
+  point above the table form blobs, and each blob's most central interior pixel is a prompt
+  point for SAM2 (`sam2.1_hiera_tiny`). For each prompt, SAM2 proposes 3 masks (e.g. the tape,
+  the block, the block plus its neighbor). Every depth point is projected into the color image
+  (RealSense depth→color extrinsic from the driver's TF, color intrinsics from `camera_info`).
+  The points inside a mask are measured exactly as in the HSV path below: the mean of the
+  top-face points, the PCA yaw, the top-face area. The mask whose size is closest to one block
+  wins. Because the outline comes from SAM2 and not from per-pixel color, glare, shadows or
+  tape that does not reach the block's edge no longer shift the center. Code:
+  `perception/sam2_segmenter.py`.
+- **Block detection (`segmenter:=hsv`, color only):** the colored point cloud is transformed into `base_link`
   with the camera TF and drawn from above as an RGB image at 1 mm/px. Where points overlap,
   the highest one is drawn. For each color we threshold HSV (red uses two hue ranges because
   hue wraps around 0), close holes and remove specks with morphology, and take the largest
@@ -214,6 +263,10 @@ unstacking side blocks.
 | Trajectory goal rejected | Controller still in free-drive: the orchestrator switches to `scaled_joint_trajectory_controller` at startup. Also press play on the pendant / check the External Control program |
 | IK fails only near the table | Gripper collision box in `obstacles.yaml` hits the table box. Keep the table box ~10 cm below the real table, or shrink the gripper box |
 | `Straight-line ... joint jump` | Wrist flip near a singularity. Move the tower / observe pose closer to the robot center, or reduce `MAX_WRIST_ROT` |
+| `block_detector` dies: `SAM2 is not importable` / `checkpoint ... not found` | Do the SAM2 install / `wget` above, or launch with `segmenter:=hsv` |
+| `A module that was compiled using NumPy 1.x cannot be run in NumPy 2.x` | pip pulled numpy 2 into `~/.local`: `python3 -m pip install --user "numpy>=1.24.4,<1.25"` |
+| `Waiting for /camera/camera/color/camera_info`, or a TF warning for `camera_depth_frame` | SAM2 needs the color image, its camera_info and the RealSense driver's TF. Check `ros2 topic hz /camera/camera/color/image_raw` and `ros2 run tf2_ros tf2_echo camera_color_optical_frame camera_depth_frame` |
+| SAM2: block found but outline wrong / hollow white dots | Look at `/block_sam_debug_image`. If a block is outlined together with its neighbor, the size check rejects it: move the blocks apart. Try the bigger model |
 | No blocks detected | `/block_debug_image` black: wrong `WORKSPACE_X/Y`, TF missing (`tf` node), or the arm isn't at the observe pose. Colors visible but not boxed: tune `<COLOR>_HSV` with `hsv_tuner` |
 | `STOPPED: No <color> block visible` | No block of the next required color outside `TOWER_EXCLUSION_RADIUS`. Add one, or check that color's HSV range |
 | Blocks rejected (thin white box) | Two blocks of the same color touching merge into one blob: spread them out. Otherwise tune `BLOCK_AREA_TOL`, `MORPH_KERNEL_PX`, `MIN_BLOB_AREA` |
