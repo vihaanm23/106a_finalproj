@@ -363,21 +363,26 @@ class MotionExecutor:
         self.move_line((ex, ey, z_travel), c.APPROACH_SPEED_SCALE, 'up push')
         self.gripper(False)
 
-    def raise_camera(self, dz):
-        """Move the wrist (and camera) straight up by dz, same orientation, to see more table."""
+    def shift_camera(self, dx, dy, dz, label='shift camera'):
+        """Move the wrist (and camera) in a straight line by (dx, dy, dz), same orientation."""
         self.check_abort()
         fk = self.ik.compute_fk(self.current_js())
         if fk is None:
-            raise MotionError('Cannot raise the camera: no FK')
+            raise MotionError(f'Cannot {label}: no FK')
         xyz, quat = fk
         c = self.cfg
-        jt = self.ik.cartesian_path(self.current_positions(), xyz, (xyz[0], xyz[1], xyz[2] + dz),
+        jt = self.ik.cartesian_path(self.current_positions(), xyz,
+                                    (xyz[0] + dx, xyz[1] + dy, xyz[2] + dz),
                                     quat, c.APPROACH_SPEED_SCALE, c.MAX_CART_SPEED, c.CART_STEP,
                                     c.MAX_JOINT_STEP)
         if jt is None:
-            raise MotionError(f'Cannot raise the camera {dz * 100:.0f} cm (out of reach)')
-        self.execute(jt, 'raise camera')
+            raise MotionError(f'Cannot {label} (out of reach / joint jump)')
+        self.execute(jt, label)
         self.wrist = None      # not a tool-down pose; go_observe() plans back from here
+
+    def raise_camera(self, dz):
+        """Move the wrist (and camera) straight up by dz, same orientation, to see more table."""
+        self.shift_camera(0.0, 0.0, dz, f'raise camera {dz * 100:.0f} cm')
 
     def recover(self, table_z):
         """After a failure: straight up to travel height, then back to observe."""

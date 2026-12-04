@@ -245,24 +245,46 @@ class Orchestrator(Node):
         return None
 
     def find_block(self, color, since, tag):
-        """detect_block() from the observe pose; if nothing, raise the camera step by step."""
+        """detect_block() from the observe pose; if nothing, search:
+
+        1. raise the camera once by SEARCH_RAISE_STEP and look,
+        2. slide SEARCH_SWEEP along the table (direction SEARCH_SWEEP_DIR_DEG in base_link)
+           and look,
+        3. slide 2 * SEARCH_SWEEP the other way (SEARCH_SWEEP on the other side of the start)
+           and look.
+        Stops at the first block found. A blocked move (no IK) skips that step.
+        """
         c = self.cfg
         blk = self.detect_block(color, since, tag)
-        raised = 0.0
-        while blk is None and raised + 1e-6 < c.SEARCH_MAX_RAISE:
-            step = min(c.SEARCH_RAISE_STEP, c.SEARCH_MAX_RAISE - raised)
+        if blk is not None:
+            return blk
+        a = math.radians(c.SEARCH_SWEEP_DIR_DEG)
+        ux, uy = math.cos(a), math.sin(a)
+        s = c.SEARCH_SWEEP
+        steps = []
+        if c.SEARCH_RAISE_STEP > 0:
+            steps.append(((0.0, 0.0, c.SEARCH_RAISE_STEP), 'up'))
+        if s > 0:
+            steps.append(((s * ux, s * uy, 0.0), 'side_a'))
+            steps.append(((-2 * s * ux, -2 * s * uy, 0.0), 'side_b'))
+        offset = [0.0, 0.0, 0.0]        # where the camera is now, relative to the start
+        for (dx, dy, dz), name in steps:
+            if name == 'side_b' and offset[0] == 0.0 and offset[1] == 0.0:
+                dx, dy = dx / 2, dy / 2  # side_a was out of reach: only go SEARCH_SWEEP
             self.set_state('SEARCH')
             try:
-                self.motion.raise_camera(step)
+                self.motion.shift_camera(dx, dy, dz, f'search {name}')
             except MotionError as e:
-                self.get_logger().warn(f'Search stopped: {e}')
-                break
-            raised += step
-            self.get_logger().info(f'No {color} block seen: camera raised {raised * 100:.0f} cm, '
-                                   'looking again')
-            blk = self.detect_block(color, self.now() + c.SETTLE_SEC,
-                                    f'{tag}_up{round(raised * 100)}', tries=2)
-        return blk
+                self.get_logger().warn(f'Search step {name} skipped: {e}')
+                continue
+            offset = [offset[0] + dx, offset[1] + dy, offset[2] + dz]
+            self.get_logger().info(
+                f'No {color} block seen: camera moved to ({offset[0] * 100:+.0f}, '
+                f'{offset[1] * 100:+.0f}, {offset[2] * 100:+.0f}) cm from observe, looking again')
+            blk = self.detect_block(color, self.now() + c.SETTLE_SEC, f'{tag}_{name}', tries=2)
+            if blk is not None:
+                return blk
+        return None
 
     def closeup(self, color, blk, table_z, tag):
         """Move the camera low, straight over the chosen block, and re-measure it there.

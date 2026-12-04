@@ -193,8 +193,11 @@ TOWER_RELOCATE_MAX_YAW_DEG = 15.0  # bigger yaw correction = misdetection, yaw k
 TOWER_RELOCATE_XY_TOL = 0.03      # a detection this close to a placed block's spot = that block
 GRASP_CHECK = False           # after a pick, look from observe: block still there -> missed, retry (off: unreliable)
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
-SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
-SEARCH_MAX_RAISE = 0.15       # ... up to this far above the observe pose (0 = never raise)
+# Needed color not seen from observe: raise the camera ONCE by SEARCH_RAISE_STEP and look,
+# then slide SEARCH_SWEEP one way along the table and look, then SEARCH_SWEEP the other way.
+SEARCH_RAISE_STEP = 0.05      # 0 = don't raise
+SEARCH_SWEEP = 0.25           # [m] each side of the observe pose (0 = no side-to-side search)
+SEARCH_SWEEP_DIR_DEG = 90.0   # sweep direction in base_link: 90 = along +y first, 0 = along +x
 PLAN_ATTEMPTS = 3             # retry a failed RRT plan this many times before giving up
 MAX_PICK_RETRIES = 0          # 0 = never retry a slot; assume every pick + place works
 MAX_DETECT_RETRIES = 5
