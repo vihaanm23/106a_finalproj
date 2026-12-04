@@ -45,27 +45,84 @@ def slot_pose(layer, index, center_xy, tower_yaw, table_z, blocks_per_layer,
                 table_z + (layer + 0.5) * block_h, yaw, block_h, color)
 
 
+def slot_color(layer, index, block_plan, layer_colors=None):
+    """layer_colors (one color per layer, cycled) wins over block_plan (one color per slot)."""
+    if layer_colors:
+        return layer_colors[layer % len(layer_colors)]
+    return block_plan[index] if block_plan else ''
+
+
 def build_sequence(center_xy, tower_yaw, table_z, num_layers, blocks_per_layer,
-                   place_order, block_w, block_h, gap, block_plan=None):
+                   place_order, block_w, block_h, gap, block_plan=None, layer_colors=None):
     """All slots in placement order: layer by layer, `place_order` inside a layer.
 
     block_plan: one color per slot across a layer (slot 0..n-1), same for every layer.
+    layer_colors: one color per layer (all blocks of layer k = layer_colors[k]); if given,
+    it replaces block_plan.
     """
     order = list(place_order) if place_order else list(range(blocks_per_layer))
     assert sorted(order) == list(range(blocks_per_layer)), 'PLACE_ORDER must be a permutation'
-    plan = list(block_plan) if block_plan else [''] * blocks_per_layer
-    assert len(plan) == blocks_per_layer, 'BLOCK_PLAN needs one color per slot in a layer'
+    if not layer_colors:
+        assert not block_plan or len(block_plan) == blocks_per_layer, \
+            'BLOCK_PLAN needs one color per slot in a layer'
     return [slot_pose(k, i, center_xy, tower_yaw, table_z, blocks_per_layer, block_w, block_h,
-                      gap, plan[i])
+                      gap, slot_color(k, i, block_plan, layer_colors))
             for k in range(num_layers) for i in order]
 
 
 def demolition_sequence(center_xy, tower_yaw, table_z, num_layers, blocks_per_layer,
-                        place_order, block_w, block_h, gap, block_plan=None):
+                        place_order, block_w, block_h, gap, block_plan=None, layer_colors=None):
     """Top layer first; inside a layer the reverse of the place order (sides before middle)."""
     seq = build_sequence(center_xy, tower_yaw, table_z, num_layers, blocks_per_layer,
-                         place_order, block_w, block_h, gap, block_plan)
+                         place_order, block_w, block_h, gap, block_plan, layer_colors)
     return list(reversed(seq))
+
+
+def reference_slots(placed, layer):
+    """Placed blocks that show where the tower really is when placing on `layer`:
+    the layer below (what the new block rests on) and blocks already on this layer.
+    Lower layers are left out: they are partly covered, so they measure badly."""
+    return [s for s in placed if s.layer in (layer - 1, layer)]
+
+
+def relocate_tower(refs, detections, center_xy, tower_yaw, block_h, z_tol, xy_tol,
+                   max_yaw_rad):
+    """Where the tower really is, from detected placed blocks.
+
+    refs: placed Slots (planned poses, from center_xy / tower_yaw).
+    detections: {color: [(x, y, z_top, yaw, ...), ...]} in base_link.
+    Each ref is matched to the detection of its color whose top is at the ref's top height
+    (+-z_tol) and that is nearest to the ref's planned xy (within xy_tol). The tower yaw
+    correction is the mean block yaw error (blocks are symmetric: mod 180 deg); the center
+    is the mean of (detected position - planned offset from the center, rotated by that yaw
+    correction). Returns (center_xy, tower_yaw, n_matched); n_matched = 0 means no change.
+    """
+    matches = []
+    for s in refs:
+        best, best_d = None, xy_tol
+        for d in detections.get(s.color, []):
+            if abs(d[2] - (s.z + block_h / 2)) > z_tol:
+                continue
+            dist = math.hypot(d[0] - s.x, d[1] - s.y)
+            if dist <= best_d:
+                best, best_d = d, dist
+        if best is not None:
+            matches.append((s, best))
+    if not matches:
+        return tuple(center_xy), tower_yaw, 0
+    # yaw error of each block, mod pi, mean via the doubled angle
+    errs = [(math.atan2(math.sin(2 * (d[3] - s.yaw)), math.cos(2 * (d[3] - s.yaw)))) / 2
+            for s, d in matches]
+    dyaw = math.atan2(sum(math.sin(2 * e) for e in errs), sum(math.cos(2 * e) for e in errs)) / 2
+    if abs(dyaw) > max_yaw_rad:
+        dyaw = 0.0                     # implausible: keep the yaw, still fix the position
+    cy_, sy_ = math.cos(dyaw), math.sin(dyaw)
+    xs, ys = [], []
+    for s, d in matches:
+        ox, oy = s.x - center_xy[0], s.y - center_xy[1]
+        xs.append(d[0] - (cy_ * ox - sy_ * oy))
+        ys.append(d[1] - (sy_ * ox + cy_ * oy))
+    return (sum(xs) / len(xs), sum(ys) / len(ys)), tower_yaw + dyaw, len(matches)
 
 
 def drop_cells(center_xy, rows, cols, spacing, avoid_xy=None, avoid_radius=0.0):

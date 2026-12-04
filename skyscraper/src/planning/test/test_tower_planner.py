@@ -137,3 +137,43 @@ def test_support_check_outer_center_within_layer_below():
     assert not tp.layer_supported(3, L, W, 0.03)        # 0.080 >  0.075
     assert not tp.layer_supported(3, L, W, GAP, margin=0.01)
     assert tp.layer_supported(1, L, W, 1.0)
+
+
+def test_layer_colors_one_color_per_layer():
+    seq = tp.build_sequence(C, 0.0, TZ, 3, 2, [0, 1], W, H, GAP, ['red', 'blue'],
+                            ['red', 'blue', 'green'])
+    assert [s.color for s in seq] == ['red', 'red', 'blue', 'blue', 'green', 'green']
+    seq = tp.build_sequence(C, 0.0, TZ, 2, 2, [0, 1], W, H, GAP, ['red', 'blue'], [])
+    assert [s.color for s in seq] == ['red', 'blue', 'red', 'blue']
+
+
+def test_reference_slots_layer_below_and_same_layer():
+    seq = tp.build_sequence(C, 0.0, TZ, 3, 2, [0, 1], W, H, GAP, None, ['red', 'blue', 'green'])
+    placed = seq[:5]                                    # layers 0, 1 and one block of layer 2
+    assert [(s.layer, s.index) for s in tp.reference_slots(placed, 2)] == [(1, 0), (1, 1), (2, 0)]
+
+
+@pytest.mark.parametrize('dx,dy,dyaw_deg', [(0.0, 0.0, 0.0), (0.012, -0.007, 0.0),
+                                            (-0.005, 0.01, 6.0)])
+def test_relocate_tower_recovers_shift_and_yaw(dx, dy, dyaw_deg):
+    seq = tp.build_sequence(C, 0.0, TZ, 2, 2, [0, 1], W, H, GAP, None, ['red', 'blue'])
+    refs = seq[:2]                                      # layer 0, both red
+    true_c, true_yaw = (C[0] + dx, C[1] + dy), math.radians(dyaw_deg)
+    actual = [tp.slot_pose(s.layer, s.index, true_c, true_yaw, TZ, 2, W, H, GAP, s.color)
+              for s in refs]
+    dets = {'red': [(a.x, a.y, a.z + H / 2, a.yaw, 6) for a in actual],
+            'blue': [(C[0], C[1] + 0.2, TZ + H, 0.0, 6)]}   # an unrelated loose block
+    center, yaw, n = tp.relocate_tower(refs, dets, C, 0.0, H, H / 2, 0.03, math.radians(15))
+    assert n == 2
+    assert center[0] == pytest.approx(true_c[0], abs=1e-6)
+    assert center[1] == pytest.approx(true_c[1], abs=1e-6)
+    assert yaw == pytest.approx(true_yaw, abs=1e-6)
+
+
+def test_relocate_tower_ignores_wrong_height_and_far_blocks():
+    seq = tp.build_sequence(C, 0.0, TZ, 2, 2, [0, 1], W, H, GAP, None, ['red', 'blue'])
+    refs = seq[:2]
+    dets = {'red': [(refs[0].x, refs[0].y, refs[0].z + H / 2 + 3 * H, 0.0, 6),   # held / too high
+                    (refs[1].x + 0.1, refs[1].y, refs[1].z + H / 2, 0.0, 6)]}    # too far
+    assert tp.relocate_tower(refs, dets, C, 0.0, H, H / 2, 0.03, math.radians(15)) == \
+        (tuple(C), 0.0, 0)

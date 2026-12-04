@@ -40,6 +40,11 @@ PLACE_ORDER = [0, 1]          # slot order within a layer
 # Color of each slot across a layer (slot 0, 1), same for every layer: needs 2 red + 2 blue.
 # Slot 0 is on the -y side of even layers (tower frame) and the +x side of odd layers.
 BLOCK_PLAN = ['red', 'blue']
+# One color per LAYER (layer 0 = first entry), cycled if there are more layers. Replaces
+# BLOCK_PLAN when not empty. Needs BLOCKS_PER_LAYER blocks of each layer's color. One color
+# per layer keeps the tower re-detection simple: no two layers share a color, so blocks of
+# different layers never merge into one blob seen from above.
+LAYER_COLORS = ['red', 'blue', 'green']
 
 # ---- Colors: HSV ranges, OpenCV units (H 0..179, S/V 0..255)
 # Each <COLOR>_HSV is a flat list of ranges, 4 numbers per range:
@@ -175,6 +180,13 @@ DEMOLITION_RADIUS = 0.30
 CLOSEUP_LOOK = True
 CLOSEUP_CAMERA_HEIGHT = 0.33  # camera this far above the table (RealSense min range ~0.2 m)
 CLOSEUP_MAX_SHIFT = 0.04      # close-up result farther than this from the far look = other block
+# Tower re-detection: after each pick (block in hand), put the camera over the tower, find
+# the blocks already placed (by color and height) and correct the tower center / yaw, so
+# each block goes where the tower really is, not where it was planned.
+TOWER_RELOCATE = True
+TOWER_RELOCATE_MAX_SHIFT = 0.03   # bigger correction than this = misdetection, ignored
+TOWER_RELOCATE_MAX_YAW_DEG = 15.0  # bigger yaw correction = misdetection, yaw kept
+TOWER_RELOCATE_XY_TOL = 0.03      # a detection this close to a placed block's spot = that block
 GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
 SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again

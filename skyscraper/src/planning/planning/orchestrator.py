@@ -413,9 +413,12 @@ class Orchestrator(Node):
                 f'layer below (+-{c.BLOCK_LENGTH * 500:.1f} mm): reduce BLOCK_GAP.')
         if c.GRIPPER_OPEN_WIDTH < c.BLOCK_WIDTH + 0.01:
             self.get_logger().warn('GRIPPER_OPEN_WIDTH leaves < 5 mm per side around a block.')
-        missing = [col for col in c.BLOCK_PLAN if col not in self.colors]
+        used = ([c.LAYER_COLORS[k % len(c.LAYER_COLORS)] for k in range(c.NUM_LAYERS)]
+                if c.LAYER_COLORS else list(c.BLOCK_PLAN))
+        missing = [col for col in used if col not in self.colors]
         if missing:
-            raise Failed(f'BLOCK_PLAN colors {missing} are not in BLOCK_COLORS {self.colors}')
+            raise Failed(f'Tower colors {missing} (LAYER_COLORS / BLOCK_PLAN) are not in '
+                         f'BLOCK_COLORS {self.colors}')
 
     # ---- build ----------------------------------------------------------------------
     def run_build(self):
@@ -438,7 +441,7 @@ class Orchestrator(Node):
                 'around it.')
         slots = tp.build_sequence(center, c.TOWER_YAW_RAD, table_z, c.NUM_LAYERS,
                                   c.BLOCKS_PER_LAYER, c.PLACE_ORDER, c.BLOCK_WIDTH,
-                                  c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN)
+                                  c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN, c.LAYER_COLORS)
         self.get_logger().info('Build plan: ' + ' | '.join(
             ' '.join(s.color[:1].upper() for s in sorted(
                 [s for s in slots if s.layer == k], key=lambda s: s.index))
@@ -471,6 +474,7 @@ class Orchestrator(Node):
                             f'Retrying (attempt {attempts}/{c.MAX_PICK_RETRIES + 1})')
                         self.motion.gripper(False)
                         continue
+                    slot = self.relocated_slot(slot, placed, table_z, f'tower_{i:02d}_{attempts}')
                     self.set_state('PLACE')
                     self.motion.place(slot.x, slot.y, slot.bottom_z, slot.yaw, table_z)
                 except MotionError as e:
@@ -511,6 +515,55 @@ class Orchestrator(Node):
         self.set_state('BUILD_DONE')
         self.get_logger().info(f'BUILD DONE: {len(placed)} blocks, all within tolerance: {all_ok}, '
                                f'{time.time() - t_build:.0f} s. Metrics: {self.log.dir}')
+
+    def relocated_slot(self, slot, placed, table_z, tag):
+        """With the block in hand: look at the tower again and re-aim this slot.
+
+        The camera goes straight over the tower center; the blocks of the layer below and
+        of this layer that are already placed are found by color and height, and the tower
+        center / yaw are corrected so the new block lands on what is really there
+        (placement errors no longer add up). Returns the slot recomputed from the
+        (possibly corrected) tower estimate.
+        """
+        c = self.cfg
+        t = self.tower
+
+        def at_current(s):      # a slot's planned pose under the current tower estimate
+            return tp.slot_pose(s.layer, s.index, t['center'], t['yaw'], table_z,
+                                c.BLOCKS_PER_LAYER, c.BLOCK_WIDTH, c.BLOCK_HEIGHT,
+                                c.BLOCK_GAP, s.color)
+
+        refs = [at_current(s) for s in tp.reference_slots(placed, slot.layer)]
+        if c.TOWER_RELOCATE and refs and not self.dry_run:
+            self.set_state('RELOCATE_TOWER')
+            try:
+                self.motion.look_over(t['center'][0], t['center'][1], c.CLOSEUP_CAMERA_HEIGHT,
+                                      slot.yaw, table_z)
+                since = self.now() + c.SETTLE_SEC
+                dets = {col: self.snapshot_blocks(col, since, f'{tag}_{col}') or []
+                        for col in sorted({s.color for s in refs})}
+                center, yaw, n = tp.relocate_tower(
+                    refs, dets, t['center'], t['yaw'], c.BLOCK_HEIGHT, 0.5 * c.BLOCK_HEIGHT,
+                    c.TOWER_RELOCATE_XY_TOL, math.radians(c.TOWER_RELOCATE_MAX_YAW_DEG))
+                shift = math.hypot(center[0] - t['center'][0], center[1] - t['center'][1])
+                dyaw = math.degrees(yaw - t['yaw'])
+                if n == 0:
+                    self.get_logger().warn('Tower re-detect: placed blocks not seen, '
+                                           'keeping the current tower estimate')
+                elif shift > c.TOWER_RELOCATE_MAX_SHIFT:
+                    self.get_logger().warn(
+                        f'Tower re-detect: {shift * 1000:.0f} mm correction is more than '
+                        f'TOWER_RELOCATE_MAX_SHIFT, ignored (misdetection?)')
+                else:
+                    self.get_logger().info(
+                        f'Tower re-detect ({n}/{len(refs)} blocks seen): center moved '
+                        f'{shift * 1000:.1f} mm to ({center[0]:.3f},{center[1]:.3f}), '
+                        f'yaw {dyaw:+.1f}deg')
+                    t['center'], t['yaw'] = center, yaw
+                    self.publish_center(center, table_z)
+            except MotionError as e:
+                self.get_logger().warn(f'Tower re-detect skipped: {e}')
+        return at_current(slot)
 
     def recover_block(self, blk, table_z, surface_z=None):
         """After a failed pick/place: put a held block back where it came from, go observe."""
@@ -580,7 +633,8 @@ class Orchestrator(Node):
         c = self.cfg
         slots = [s for s in tp.demolition_sequence(
             center, c.TOWER_YAW_RAD, table_z, c.NUM_LAYERS, c.BLOCKS_PER_LAYER, c.PLACE_ORDER,
-            c.BLOCK_WIDTH, c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN) if s.layer < n_layers]
+            c.BLOCK_WIDTH, c.BLOCK_HEIGHT, c.BLOCK_GAP, c.BLOCK_PLAN, c.LAYER_COLORS)
+            if s.layer < n_layers]
         drop_center = tuple(c.DROP_ZONE_XY)
         if c.DROP_ON_TAPE:
             if c.TOWER_BASE_XY is None:
