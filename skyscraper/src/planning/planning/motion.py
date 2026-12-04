@@ -27,17 +27,6 @@ from skyscraper_common.geometry import grasp_yaw_candidates, tool_quat
 TRAJ_ACTION = '/scaled_joint_trajectory_controller/follow_joint_trajectory'
 
 
-def quat_rotate(q, v):
-    """Rotate vector v by quaternion q = (x, y, z, w)."""
-    x, y, z, w = q
-    vx, vy, vz = v
-    # v' = v + 2w (u x v) + 2 u x (u x v), u = (x, y, z)
-    tx, ty, tz = 2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)
-    return (vx + w * tx + (y * tz - z * ty),
-            vy + w * ty + (z * tx - x * tz),
-            vz + w * tz + (x * ty - y * tx))
-
-
 class MotionError(Exception):
     pass
 
@@ -224,35 +213,6 @@ class MotionExecutor:
             raise MotionError(f'No IK for ({x:.3f},{y:.3f},{zw:.3f}) at yaw '
                               f'{math.degrees(block_yaw):.0f}deg (both grasps tried)')
         return best[1], best[2]
-
-    def look_over(self, x, y, cam_height, block_yaw, table_z):
-        """Put the CAMERA straight over (x, y), cam_height above the table, for a close-up look.
-
-        The camera sits WRIST_TO_CAMERA_XYZ from wrist_3_link, so the wrist goes to
-        (x, y) minus that offset rotated by the tool orientation. Of the two grasp
-        yaws, the one needing the least wrist_3 turn is used (same as the pick, so
-        the pick that follows needs almost no wrist rotation).
-        """
-        self.check_abort()
-        c = self.cfg
-        self.table_z = table_z
-        cur = self.current_positions()
-        best = None
-        for ty in grasp_yaw_candidates(block_yaw, c.GRASP_YAW_OFFSET_RAD):
-            q = tool_quat(ty, c.TOOL_DOWN_QUAT)
-            ox, oy, oz = quat_rotate(q, c.WRIST_TO_CAMERA_XYZ)
-            wx, wy = x - ox, y - oy
-            wz = max(table_z + cam_height - oz, self.travel_wrist_z(table_z))
-            sol = self.ik.compute_ik(self.current_js(), wx, wy, wz, *q, quiet=True)
-            if sol is None or abs(sol[self.w3]) > c.MAX_WRIST_ROT:
-                continue
-            cost = abs(sol[self.w3] - cur[self.w3])
-            if best is None or cost < best[0]:
-                best = (cost, (wx, wy, wz, ty), sol)
-        if best is None:
-            raise MotionError(f'No IK for a close-up look over ({x:.3f},{y:.3f})')
-        self.go_joints(best[2], 'close-up look')
-        self.wrist = best[1]
 
     def move_above(self, x, y, zw, block_yaw, label='above'):
         """Joint-space (RRT) move to a wrist pose at travel height."""

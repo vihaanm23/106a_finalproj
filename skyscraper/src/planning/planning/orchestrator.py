@@ -264,35 +264,6 @@ class Orchestrator(Node):
                                     f'{tag}_up{round(raised * 100)}', tries=2)
         return blk
 
-    def closeup(self, color, blk, table_z, tag):
-        """Move the camera low, straight over the chosen block, and re-measure it there.
-
-        From close up the block covers many more pixels and camera-angle errors shrink,
-        so x, y and yaw are more accurate. Returns the re-measured block, or the
-        original one if the close-up fails (no IK, block not seen).
-        """
-        c = self.cfg
-        if not c.CLOSEUP_LOOK or self.dry_run:
-            return blk
-        self.set_state('CLOSEUP')
-        try:
-            self.motion.look_over(blk[0], blk[1], c.CLOSEUP_CAMERA_HEIGHT, blk[3], table_z)
-        except MotionError as e:
-            self.get_logger().warn(f'Close-up look skipped: {e}')
-            return blk
-        blocks = self.snapshot_blocks(color, self.now() + c.SETTLE_SEC, tag)
-        if blocks:
-            near = min(blocks, key=lambda b: math.hypot(b[0] - blk[0], b[1] - blk[1]))
-            d = math.hypot(near[0] - blk[0], near[1] - blk[1])
-            if d <= c.CLOSEUP_MAX_SHIFT:
-                self.get_logger().info(
-                    f'Close-up: {color} block at ({near[0]:.3f},{near[1]:.3f}) yaw '
-                    f'{math.degrees(near[3]):.1f}deg, moved {d * 1000:.1f} mm and '
-                    f'{math.degrees(yaw_diff(near[3], blk[3])):.1f}deg from the far look')
-                return near
-        self.get_logger().warn('Close-up: block not seen, using the far-look position')
-        return blk
-
     def grasp_missed(self, color, blk, table_z, tag):
         """After a pick: back to observe; the block still lying at the pick spot = missed grasp."""
         c = self.cfg
@@ -460,7 +431,6 @@ class Orchestrator(Node):
                     raise NoBlock(f'No {slot.color} block visible for slot {i} '
                                   f'(layer {slot.layer}, position {slot.index})')
                 try:
-                    blk = self.closeup(slot.color, blk, table_z, f'closeup_{i:02d}_{attempts}')
                     self.set_state('PICK')
                     self.motion.pick(blk[0], blk[1], table_z, blk[3], table_z)
                     if self.grasp_missed(slot.color, blk, table_z, f'grasp_{i:02d}_{attempts}'):
