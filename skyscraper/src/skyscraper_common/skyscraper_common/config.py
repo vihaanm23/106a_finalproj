@@ -173,7 +173,7 @@ DEMOLITION_RADIUS = 0.30
 # Pick retries: each retry goes back to observe, re-detects and re-plans from scratch.
 # Close-up look: before each pick, move the camera straight over the block and re-measure it.
 CLOSEUP_LOOK = True
-CLOSEUP_CAMERA_HEIGHT = 0.30  # camera this far above the table (RealSense min range ~0.2 m)
+CLOSEUP_CAMERA_HEIGHT = 0.33  # camera this far above the table (RealSense min range ~0.2 m)
 CLOSEUP_MAX_SHIFT = 0.04      # close-up result farther than this from the far look = other block
 GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
