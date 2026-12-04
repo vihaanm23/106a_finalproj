@@ -107,7 +107,7 @@ OBSERVE_JOINTS = None
 #   GRIPPER_LENGTH = (z of `ros2 run tf2_ros tf2_echo base_link wrist_3_link`)
 #                    - (z of `ros2 topic echo --once /table_z`)
 GRIPPER_LENGTH = 0.14
-GRIPPER_OPEN_WIDTH = 0.07     # finger gap when open; must exceed BLOCK_WIDTH, TODO(team) measure
+GRIPPER_OPEN_WIDTH = 0.0525   # measured inside finger gap when open; must exceed BLOCK_WIDTH
 FINGER_THICKNESS = 0.008      # one finger, measured along the closing direction, TODO(team)
 TOOL_DOWN_QUAT = (0.0, 1.0, 0.0, 0.0)   # x, y, z, w; tool pointing down (lab5)
 # Tool yaw = block yaw + this, so fingers close across the block's short side.
@@ -159,6 +159,10 @@ DEMOLITION_RADIUS = 0.30
 
 # ---- Orchestrator
 # Pick retries: each retry goes back to observe, re-detects and re-plans from scratch.
+# Close-up look: before each pick, move the camera straight over the block and re-measure it.
+CLOSEUP_LOOK = True
+CLOSEUP_CAMERA_HEIGHT = 0.30  # camera this far above the table (RealSense min range ~0.2 m)
+CLOSEUP_MAX_SHIFT = 0.04      # close-up result farther than this from the far look = other block
 GRASP_CHECK = True            # after a pick, look from observe: block still there -> missed, retry
 GRASP_CHECK_RADIUS = 0.04     # a same-color block on the table this close to the pick point = missed
 SEARCH_RAISE_STEP = 0.05      # needed color not seen: raise the camera this much and look again
